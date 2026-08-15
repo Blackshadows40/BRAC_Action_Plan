@@ -1,0 +1,1414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BRAC Action Plan & Web Portal</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+        @media print {
+            body {
+                background: white !important;
+                padding: 0 !important;
+                font-size: 10px !important;
+            }
+            .print\:hidden {
+                display: none !important;
+            }
+            .print\:shadow-none {
+                box-shadow: none !important;
+            }
+            .print\:bg-transparent {
+                background: transparent !important;
+            }
+            .print\:w-full {
+                width: 100% !important;
+            }
+            .print\:max-w-none {
+                max-width: none !important;
+            }
+            .print\:border-none {
+                border: none !important;
+            }
+            /* Guarantee A4 fit for Top Sheet */
+            #tab-content-calendar {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+            .overflow-x-auto {
+                overflow: visible !important;
+            }
+            /* Compress Table to fit all 31 days */
+            table {
+                page-break-inside: auto;
+            }
+            tr {
+                page-break-inside: avoid;
+                page-break-after: auto;
+            }
+            #calendarTableBody tr {
+                height: 18px !important;
+            }
+            #calendarTableBody input {
+                font-size: 9px !important;
+            }
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900 p-2 sm:p-6">
+    <div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden print:shadow-none print:bg-transparent print:w-full print:max-w-none">
+        
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-emerald-700 to-teal-800 p-6 text-white flex flex-col md:flex-row justify-between items-center print:hidden gap-4">
+            <div>
+                <h1 class="text-2xl font-bold flex items-center gap-2">
+                    <i data-lucide="calendar" class="w-6 h-6"></i>
+                    BRAC Action Plan & Web Portal
+                </h1>
+                <p class="text-emerald-100 mt-1 text-sm">Automated scheduling with custom training & official work integration</p>
+            </div>
+            <div class="flex flex-wrap gap-3 items-center">
+                <input 
+                    type="month" 
+                    id="planMonthInput"
+                    value="2026-08"
+                    class="bg-emerald-900 text-white border border-emerald-600 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
+                />
+                <button 
+                    onclick="window.print()"
+                    class="bg-white text-emerald-800 hover:bg-emerald-50 px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 text-sm shadow-sm cursor-pointer"
+                >
+                    <i data-lucide="printer" class="w-4 h-4"></i> Print A4 Top Sheet
+                </button>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex border-b border-slate-200 print:hidden overflow-x-auto bg-slate-50">
+            <button onclick="switchTab('calendar')" id="tab-btn-calendar" class="shrink-0 px-4 sm:px-6 py-4 font-semibold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-emerald-700 border-b-2 border-emerald-700 bg-white cursor-pointer">
+                <i data-lucide="clock" class="w-4 h-4"></i> Top Sheet View
+            </button>
+            <button onclick="switchTab('details')" id="tab-btn-details" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+                <i data-lucide="calendar-days" class="w-4 h-4"></i> Details Action Plan
+            </button>
+            <button onclick="switchTab('training')" id="tab-btn-training" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+                <i data-lucide="briefcase" class="w-4 h-4"></i> Training & Official Work
+            </button>
+            <button onclick="switchTab('smart')" id="tab-btn-smart" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+                <i data-lucide="target" class="w-4 h-4"></i> SMART Goals
+            </button>
+            <button onclick="switchTab('mapping')" id="tab-btn-mapping" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+                <i data-lucide="list" class="w-4 h-4"></i> Topic Mapping
+            </button>
+            <button onclick="switchTab('setup')" id="tab-btn-setup" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+                <i data-lucide="settings" class="w-4 h-4"></i> Rules & Logic
+            </button>
+            <button onclick="switchTab('tracker')" id="tab-btn-tracker" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+                <i data-lucide="clipboard-list" class="w-4 h-4"></i> Daily Tracker
+            </button>
+        </div>
+
+        <div class="p-4 sm:p-8 print:p-0">
+            
+            <!-- Details Action Plan Tab -->
+            <div id="tab-content-details" class="tab-content hidden space-y-6 max-w-5xl mx-auto print:hidden">
+                <div class="border-b border-slate-200 pb-4">
+                    <h2 class="text-xl font-bold text-slate-800">Monthly Topics & Activity Details</h2>
+                    <p class="text-sm text-slate-500">Topics integrated dynamically and uploaded manually for <span id="detailsMonthDisplay" class="font-semibold text-emerald-700">August 2026</span>.</p>
+                </div>
+
+                <div class="space-y-6">
+                    
+                    <!-- NEW: Training & Official Work Details View -->
+                    <div class="bg-teal-50/50 border border-teal-100 rounded-xl overflow-hidden shadow-sm">
+                        <div class="bg-teal-100/50 p-4 border-b border-teal-100 flex items-center gap-2">
+                            <i data-lucide="briefcase" class="w-5 h-5 text-teal-700"></i>
+                            <h3 class="font-bold text-teal-900">Training & Office Work Details (প্রশিক্ষণ ও দাপ্তরিক কাজ)</h3>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-teal-50 text-teal-800">
+                                    <tr>
+                                        <th class="px-4 py-3 font-semibold">Date</th>
+                                        <th class="px-4 py-3 font-semibold">Activity Title</th>
+                                        <th class="px-4 py-3 font-semibold">Details / Objective</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="trainingDetailsBody" class="divide-y divide-teal-50">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- NEW: Shopno Sarothi Manual Upload -->
+                    <div class="bg-indigo-50/50 border border-indigo-100 rounded-xl overflow-hidden shadow-sm">
+                        <div class="bg-indigo-100/50 p-4 border-b border-indigo-100 flex items-center gap-2">
+                            <i data-lucide="users" class="w-5 h-5 text-indigo-700"></i>
+                            <h3 class="font-bold text-indigo-900">Shopno Sarothi Topics (স্বপ্ন সারথী ম্যানুয়াল আপলোড)</h3>
+                        </div>
+                        <div class="p-4 bg-white border-b border-indigo-50 flex flex-col sm:flex-row gap-3">
+                            <input type="date" id="newSSDate" class="border border-slate-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                            <input type="text" id="newSSTopic" class="border border-slate-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none flex-1" placeholder="Enter Shopno Sarothi Topic..." />
+                            <button onclick="addShopnoSarothiTopic()" class="bg-indigo-600 text-white font-medium px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm text-sm">Add Topic</button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-indigo-50 text-indigo-800">
+                                    <tr>
+                                        <th class="px-4 py-3 font-semibold w-32">Date</th>
+                                        <th class="px-4 py-3 font-semibold">Mapped Session Topic</th>
+                                        <th class="px-4 py-3 w-16"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ssTopicBody" class="divide-y divide-indigo-50 bg-white">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- VDO Meeting Topics -->
+                    <div class="bg-blue-50/50 border border-blue-100 rounded-xl overflow-hidden shadow-sm">
+                        <div class="bg-blue-100/50 p-4 border-b border-blue-100 flex items-center gap-2">
+                            <i data-lucide="mic" class="w-5 h-5 text-blue-700"></i>
+                            <h3 class="font-bold text-blue-900">VDO Meeting Topics (মাসিক সভার আলোচ্য সূচি)</h3>
+                        </div>
+                        <div class="p-4 text-sm text-slate-700" id="vdoMeetingTopicDisplay">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Group Visit Topics -->
+                    <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl overflow-hidden shadow-sm">
+                        <div class="bg-emerald-100/50 p-4 border-b border-emerald-100 flex items-center gap-2">
+                            <i data-lucide="message-circle" class="w-5 h-5 text-emerald-700"></i>
+                            <h3 class="font-bold text-emerald-900">Group Visit Topics (ইস্যু ভিত্তিক আলোচনা)</h3>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-emerald-50 text-emerald-800">
+                                    <tr>
+                                        <th class="px-4 py-3 font-semibold">Date Range</th>
+                                        <th class="px-4 py-3 font-semibold">Session Issue</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="groupVisitTopicBody" class="divide-y divide-emerald-50 bg-white">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Home Visit Topics -->
+                    <div class="bg-amber-50/50 border border-amber-100 rounded-xl overflow-hidden shadow-sm">
+                        <div class="bg-amber-100/50 p-4 border-b border-amber-100 flex items-center gap-2">
+                            <i data-lucide="home" class="w-5 h-5 text-amber-700"></i>
+                            <h3 class="font-bold text-amber-900">Home Visit Topics (কারিগরি আলোচনা)</h3>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-amber-50 text-amber-800">
+                                    <tr>
+                                        <th class="px-4 py-3 font-semibold">Date Range</th>
+                                        <th class="px-4 py-3 font-semibold">Technical Topic</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="homeVisitTopicBody" class="divide-y divide-amber-50 bg-white">
+                                    <!-- Populated dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Training & Official Work Tab -->
+            <div id="tab-content-training" class="tab-content hidden space-y-6 max-w-4xl mx-auto print:hidden">
+                <div class="border-b border-slate-200 pb-4">
+                    <h2 class="text-xl font-bold text-slate-800">Rules of Training & Official Work</h2>
+                    <p class="text-sm text-slate-500">Add schedule constraints along with detailed descriptions to map onto the Details Action Plan.</p>
+                </div>
+
+                <form id="trainingForm" onsubmit="addCustomTraining(event)" class="bg-emerald-50/70 border border-emerald-200 p-5 rounded-xl shadow-sm space-y-4">
+                    <h3 class="font-bold text-emerald-900 text-sm flex items-center gap-2">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Add Training / Official Schedule Rule
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-emerald-800 mb-1">Date</label>
+                            <input type="date" id="newTrainingDate" required class="w-full border border-emerald-300 rounded-lg p-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"/>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-emerald-800 mb-1">Activity Slot</label>
+                            <select id="newTrainingHalf" class="w-full border border-emerald-300 rounded-lg p-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                                <option value="firstHalf">1st Half (8:30-1:30)</option>
+                                <option value="secondHalf">2nd Half (2:30-5:30)</option>
+                                <option value="both">Full Day (Both Halves)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-emerald-800 mb-1">Activity Title</label>
+                            <input type="text" id="newTrainingActivity" placeholder="e.g. Refreshers Training" required class="w-full border border-emerald-300 rounded-lg p-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"/>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-emerald-800 mb-1">Location / Venue</label>
+                            <input type="text" id="newTrainingLocation" placeholder="e.g. Head Office" required class="w-full border border-emerald-300 rounded-lg p-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"/>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-emerald-800 mb-1">Custom Time</label>
+                            <input type="text" id="newTrainingTime" placeholder="8:30-5:30" required class="w-full border border-emerald-300 rounded-lg p-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"/>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-xs font-semibold text-emerald-800 mb-1">Activity Details / Objectives</label>
+                            <textarea id="newTrainingDetails" rows="2" placeholder="Specific training details to reflect in Details Action Plan..." required class="w-full border border-emerald-300 rounded-lg p-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none resize-none"></textarea>
+                        </div>
+                        <div class="sm:col-span-3 flex justify-end">
+                            <button type="submit" class="bg-emerald-700 text-white font-medium py-2 px-6 rounded-lg hover:bg-emerald-800 transition-colors text-sm shadow-sm flex items-center justify-center gap-2 cursor-pointer">
+                                <i data-lucide="save" class="w-4 h-4"></i> Save Rule & Map Details
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                    <div id="trainingListHeader" class="p-4 bg-slate-50 border-b border-slate-200 font-bold text-slate-700 text-sm">
+                        Configured Training & Official Work Rules
+                    </div>
+                    <div id="trainingRulesContainer" class="divide-y divide-slate-100">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- SMART Goals Tab -->
+            <div id="tab-content-smart" class="tab-content hidden space-y-6 max-w-4xl mx-auto print:hidden">
+                <div class="border-b border-slate-200 pb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Monthly SMART Goals Framework</h2>
+                        <p class="text-sm text-slate-500">Based on "SB_Objective_Setting_Alamin_Draft.pdf". Distribute monthly objectives.</p>
+                    </div>
+                    <button onclick="generateSmartGoalsAI()" class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-5 py-2 rounded-lg hover:opacity-90 transition-opacity shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i> Refine with AI
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 relative">
+                    <div class="bg-blue-50/60 p-5 rounded-xl border border-blue-100 shadow-sm">
+                        <label class="flex items-center gap-2 text-blue-900 font-semibold mb-2 text-sm">
+                            <span class="bg-blue-200 text-blue-800 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold">S</span>
+                            Specific
+                        </label>
+                        <textarea id="smartSpecific" oninput="updateSmartGoal('specific', this.value)" class="w-full h-36 p-3 rounded-lg border border-blue-200 focus:ring-2 focus:ring-blue-500 outline-none resize-none text-sm bg-white text-slate-700"></textarea>
+                    </div>
+
+                    <div class="bg-emerald-50/60 p-5 rounded-xl border border-emerald-100 shadow-sm">
+                        <label class="flex items-center gap-2 text-emerald-900 font-semibold mb-2 text-sm">
+                            <span class="bg-emerald-200 text-emerald-800 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold">M</span>
+                            Measurable
+                        </label>
+                        <textarea id="smartMeasurable" oninput="updateSmartGoal('measurable', this.value)" class="w-full h-36 p-3 rounded-lg border border-emerald-200 focus:ring-2 focus:ring-emerald-500 outline-none resize-none text-sm bg-white text-slate-700"></textarea>
+                    </div>
+
+                    <div class="bg-amber-50/60 p-5 rounded-xl border border-amber-100 shadow-sm">
+                        <label class="flex items-center gap-2 text-amber-900 font-semibold mb-2 text-sm">
+                            <span class="bg-amber-200 text-amber-800 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold">A</span>
+                            Achievable
+                        </label>
+                        <textarea id="smartAchievable" oninput="updateSmartGoal('achievable', this.value)" class="w-full h-28 p-3 rounded-lg border border-amber-200 focus:ring-2 focus:ring-emerald-500 outline-none resize-none text-sm bg-white text-slate-700"></textarea>
+                    </div>
+
+                    <div class="bg-purple-50/60 p-5 rounded-xl border border-purple-100 shadow-sm">
+                        <label class="flex items-center gap-2 text-purple-900 font-semibold mb-2 text-sm">
+                            <span class="bg-purple-200 text-purple-800 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold">R</span>
+                            Relevant
+                        </label>
+                        <textarea id="smartRelevant" oninput="updateSmartGoal('relevant', this.value)" class="w-full h-28 p-3 rounded-lg border border-purple-200 focus:ring-2 focus:ring-emerald-500 outline-none resize-none text-sm bg-white text-slate-700"></textarea>
+                    </div>
+
+                    <div class="bg-rose-50/60 p-5 rounded-xl border border-rose-100 md:col-span-2 shadow-sm">
+                        <label class="flex items-center gap-2 text-rose-900 font-semibold mb-2 text-sm">
+                            <span class="bg-rose-200 text-rose-800 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold">T</span>
+                            Time-Bound
+                        </label>
+                        <textarea id="smartTimeBound" oninput="updateSmartGoal('timeBound', this.value)" class="w-full h-20 p-3 rounded-lg border border-rose-200 focus:ring-2 focus:ring-emerald-500 outline-none resize-none text-sm bg-white text-slate-700"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Top Sheet Tab -->
+            <div id="tab-content-calendar" class="tab-content space-y-4 max-w-5xl mx-auto text-black print:p-0 print:w-full">
+                
+                <div class="text-center mb-4 leading-tight">
+                    <h1 class="text-xl sm:text-2xl font-normal text-black tracking-wide">BRAC</h1>
+                    <h2 class="text-[1rem] sm:text-[1.1rem] text-black font-medium">Integrated Development Program - IDP (Coast)</h2>
+                    <h3 class="text-[1rem] sm:text-[1.1rem] font-bold text-black mt-1 uppercase tracking-wider">Monthly Action Plan</h3>
+                </div>
+
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-3 text-[13px] text-black gap-2">
+                    <div class="flex flex-col gap-0 leading-snug">
+                        <div class="flex items-center">
+                            <span class="w-[110px] font-medium">Upazila :</span>
+                            <span id="displayUpazila" class="font-bold">Batiaghata</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="w-[110px] font-medium">Branch:</span>
+                            <span id="displayBranch" class="font-bold">Baliadanga</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="w-[110px] font-bold">Name of Staff :</span>
+                            <span id="displayStaffName" class="font-bold">Alamin Howlader</span>
+                        </div>
+                    </div>
+                    <div class="text-left sm:text-right">
+                        <div><span class="font-bold mr-2">Month & Year:</span> <span id="displayMonthYear" class="font-bold">August, 2026</span></div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto border border-black print:overflow-visible">
+                    <table class="w-full border-collapse text-[11px] sm:text-[12px] min-w-[700px]">
+                        <thead>
+                            <tr class="bg-[#c6efce] text-center font-bold">
+                                <th rowspan="2" class="border border-black px-1 py-1 text-[#006100] w-[75px]">Date</th>
+                                <th colspan="3" class="border border-black px-1 py-1 text-[#006100]">1st half</th>
+                                <th colspan="3" class="border border-black px-1 py-1 text-[#006100]">2nd half</th>
+                            </tr>
+                            <tr class="bg-[#c6efce] text-center font-bold">
+                                <th class="border border-black px-1 py-1 text-black w-[140px]">Place/VO/Spot</th>
+                                <th class="border border-black px-1 py-1 text-black">Activities</th>
+                                <th class="border border-black px-1 py-1 text-black w-[65px]">Time</th>
+                                <th class="border border-black px-1 py-1 text-black w-[140px]">Place/VO/Spot</th>
+                                <th class="border border-black px-1 py-1 text-black">Activities</th>
+                                <th class="border border-black px-1 py-1 text-black w-[65px]">Time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="calendarTableBody">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="flex justify-between items-start mt-6 sm:mt-10 font-medium text-black px-2 text-sm">
+                    <div>
+                        <p class="mb-6 sm:mb-8">Prepared By:</p>
+                        <p id="signatureStaffName" class="font-bold border-t border-black pt-1 min-w-[160px]">Alamin Howlader</p>
+                        <p id="signatureDesignation" class="text-xs text-slate-600 font-normal">Program Organizer</p>
+                    </div>
+                    <div>
+                        <p class="mb-6 sm:mb-8">Approved By:</p>
+                        <p class="font-bold border-t border-black pt-1 min-w-[160px]">&nbsp;</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Meeting Topics & Issue Mapping Tab -->
+            <div id="tab-content-mapping" class="tab-content hidden max-w-4xl mx-auto space-y-6 print:hidden">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Meeting Topics General Override</h2>
+                        <p class="text-sm text-slate-500">Configure default fallback references for activities (Overrides dynamic date-range limits).</p>
+                    </div>
+                    <button onclick="regenerateCalendar()" class="bg-emerald-700 text-white px-5 py-2 rounded-lg hover:bg-emerald-800 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i> Save & Regenerate
+                    </button>
+                </div>
+
+                <div id="topicsMappingContainer" class="bg-white border border-slate-200 rounded-xl shadow-sm p-6 space-y-5">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Rules & Logic Customization Tab -->
+            <div id="tab-content-setup" class="tab-content hidden max-w-4xl mx-auto space-y-8 print:hidden">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Staff Credentials & Scheduling Logic</h2>
+                        <p class="text-sm text-slate-500">Manage employee details, rotation parameters, and weekly rules.</p>
+                    </div>
+                    <button onclick="regenerateCalendar()" class="bg-emerald-700 text-white px-5 py-2 rounded-lg hover:bg-emerald-800 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i> Save & Regenerate
+                    </button>
+                </div>
+                
+                <div class="space-y-6">
+                    <section class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
+                            <i data-lucide="user" class="w-5 h-5 text-emerald-700"></i> Staff & Location Details
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Staff Name</label>
+                                <input type="text" id="inputStaffName" value="Alamin Howlader" oninput="state.staffName = this.value; updateCredentialDisplays();" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/50"/>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Designation</label>
+                                <input type="text" id="inputDesignation" value="Program Organizer" oninput="state.designation = this.value; updateCredentialDisplays();" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/50"/>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Upazila</label>
+                                <input type="text" id="inputUpazila" value="Batiaghata" oninput="state.upazila = this.value; updateCredentialDisplays();" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/50"/>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Branch</label>
+                                <input type="text" id="inputBranch" value="Baliadanga" oninput="state.branch = this.value; updateCredentialDisplays();" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/50"/>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section>
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
+                            <i data-lucide="clock" class="w-5 h-5 text-emerald-700"></i> Weekly Activity Defaults (08:30 to 05:30)
+                        </h3>
+                        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-sm min-w-[600px]">
+                                    <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                        <tr>
+                                            <th class="p-3 text-left font-semibold">Day</th>
+                                            <th class="p-3 text-left font-semibold">First Half <span class="font-normal text-xs text-slate-400">(8:30-1:30)</span></th>
+                                            <th class="p-3 text-left font-semibold">Second Half <span class="font-normal text-xs text-slate-400">(2:30-5:30)</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="weeklyScheduleTableBody">
+                                        <!-- Populated by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Daily Work Tracker Tab -->
+            <div id="tab-content-tracker" class="tab-content hidden space-y-6 max-w-6xl mx-auto print:w-full print:p-0">
+                <!-- Tracker Header -->
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4 print:hidden">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Daily Work Tracker & Reporting</h2>
+                        <p class="text-sm text-slate-500">Log activities, achievements, finance, and upcoming tasks.</p>
+                    </div>
+                    <div class="flex gap-3">
+                        <input type="date" id="trackerDateInput" onchange="loadTrackerForDate(this.value)" class="bg-white border border-slate-300 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none text-slate-700 font-medium"/>
+                        <button onclick="window.print()" class="bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
+                            <i data-lucide="printer" class="w-4 h-4"></i> Print Report
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Print Only Header -->
+                <div class="hidden print:block text-center mb-6">
+                    <h2 class="text-xl font-bold text-black uppercase">Daily Field Work Report</h2>
+                    <p class="text-sm font-medium mt-1">Date: <span id="printTrackerDate"></span> | Staff: <span id="printTrackerStaff"></span></p>
+                </div>
+
+                <!-- 1. Planning & Field Work -->
+                <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                    <div class="bg-slate-50 p-4 border-b border-slate-200 flex justify-between items-center print:bg-transparent">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="map" class="w-5 h-5 text-emerald-700 print:hidden"></i> Planning & Field Work
+                        </h3>
+                        <div class="flex items-center gap-3">
+                            <span id="trackerMsg" class="text-xs text-emerald-600 font-bold hidden transition-opacity">Task Added!</span>
+                            <button onclick="addManualPlan()" class="text-sm text-emerald-700 font-semibold hover:text-emerald-900 flex items-center gap-1 print:hidden">
+                                <i data-lucide="plus" class="w-4 h-4"></i> Add Manual Plan
+                            </button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto p-4">
+                        <table class="w-full text-sm text-left">
+                            <thead class="text-slate-600 bg-slate-50 print:bg-transparent border-b border-slate-200">
+                                <tr>
+                                    <th class="p-2 font-semibold w-1/4">Planned Activity / Location</th>
+                                    <th class="p-2 font-semibold w-24">Quantity</th>
+                                    <th class="p-2 font-semibold">Observation</th>
+                                    <th class="p-2 font-semibold">Feedback & Suggestion</th>
+                                    <th class="p-2 font-semibold text-center w-24 print:hidden">Achiev.?</th>
+                                </tr>
+                            </thead>
+                            <tbody id="trackerFieldWorkBody" class="divide-y divide-slate-100">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col">
+                        <div class="bg-rose-50/50 p-4 border-b border-rose-100 print:bg-transparent print:border-black">
+                            <h3 class="font-bold text-rose-900 flex items-center gap-2">
+                                <i data-lucide="shield-alert" class="w-5 h-5 print:hidden"></i> Safeguarding Issue
+                            </h3>
+                        </div>
+                        <div class="p-4 flex-1">
+                            <textarea id="trackerSafeguarding" oninput="saveTrackerData()" class="w-full h-full min-h-[100px] border border-slate-200 rounded-lg p-3 text-sm focus:ring-2 focus:ring-rose-500 outline-none resize-none bg-slate-50/50 print:border-none print:p-0 print:bg-transparent" placeholder="Log any safeguarding observations manually..."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col">
+                        <div class="bg-amber-50/50 p-4 border-b border-amber-100 print:bg-transparent print:border-black flex justify-between items-center">
+                            <h3 class="font-bold text-amber-900 flex items-center gap-2">
+                                <i data-lucide="award" class="w-5 h-5 print:hidden"></i> Achievements
+                            </h3>
+                            <button onclick="pullAchievements()" class="text-xs text-amber-700 font-semibold hover:text-amber-900 flex items-center gap-1 print:hidden bg-amber-100 px-2 py-1 rounded">
+                                <i data-lucide="wand-2" class="w-3 h-3"></i> Auto-fill best
+                            </button>
+                        </div>
+                        <div class="p-4 flex-1 relative">
+                            <span id="achievMsg" class="absolute top-2 right-4 text-xs font-bold text-amber-600 hidden">Filled!</span>
+                            <textarea id="trackerAchievements" oninput="saveTrackerData()" class="w-full h-full min-h-[100px] border border-slate-200 rounded-lg p-3 text-sm focus:ring-2 focus:ring-amber-500 outline-none resize-none bg-slate-50/50 print:border-none print:p-0 print:bg-transparent" placeholder="Highlight daily achievements here..."></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Finance: Refactored for Continuous Input -->
+                    <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                        <div class="bg-slate-50 p-4 border-b border-slate-200 flex justify-between items-center print:bg-transparent print:border-black">
+                            <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="banknote" class="w-5 h-5 text-emerald-700 print:hidden"></i> Finance (Auto-Row)
+                            </h3>
+                        </div>
+                        <div class="p-4 overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-slate-600 bg-slate-50 print:bg-transparent border-b border-slate-200">
+                                    <tr>
+                                        <th class="p-2 font-semibold">Description</th>
+                                        <th class="p-2 font-semibold w-16 text-center">Qty</th>
+                                        <th class="p-2 font-semibold w-24 text-right">Taka</th>
+                                        <th class="p-2 font-semibold w-24 text-right">Total</th>
+                                        <th class="p-1 w-8 print:hidden"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="trackerFinanceBody" class="divide-y divide-slate-100">
+                                    <!-- Finance rows injected here via DOM append -->
+                                </tbody>
+                                <tfoot>
+                                    <tr class="font-bold text-slate-800 bg-slate-50 print:bg-transparent">
+                                        <td colspan="3" class="p-2 text-right">Grand Total:</td>
+                                        <td class="p-2 text-right text-emerald-700">৳ <span id="financeGrandTotal">0.00</span></td>
+                                        <td class="print:hidden"></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- To-Do -->
+                    <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                        <div class="bg-blue-50/50 p-4 border-b border-blue-100 print:bg-transparent print:border-black">
+                            <h3 class="font-bold text-blue-900 flex items-center gap-2">
+                                <i data-lucide="calendar-clock" class="w-5 h-5 print:hidden"></i> Tomorrow's & Future Planning
+                            </h3>
+                        </div>
+                        <div class="p-4 space-y-4">
+                            <div class="mb-4">
+                                <h4 class="text-xs font-bold text-slate-500 uppercase mb-2">Auto-Collected for Next Day</h4>
+                                <ul id="trackerTomorrowPlan" class="list-disc pl-5 text-sm text-slate-700 space-y-1 print:list-none print:pl-0">
+                                    <!-- Populated dynamically -->
+                                </ul>
+                            </div>
+                            
+                            <div class="border-t border-slate-200 pt-4 print:hidden">
+                                <h4 class="text-xs font-bold text-slate-500 uppercase mb-2 flex items-center justify-between">
+                                    Add Specific Task to Action Plan
+                                    <span id="todoMsg" class="text-blue-600 hidden">Added!</span>
+                                </h4>
+                                <div class="flex gap-2">
+                                    <input type="date" id="newTodoDate" class="border border-slate-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none w-32"/>
+                                    <input type="text" id="newTodoTask" placeholder="Enter task..." class="border border-slate-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none flex-1"/>
+                                    <button onclick="addCustomTodo()" class="bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 transition-colors shadow-sm font-medium text-sm flex items-center gap-1 cursor-pointer">
+                                        <i data-lucide="plus" class="w-4 h-4"></i> Add
+                                    </button>
+                                </div>
+                                <div class="mt-3">
+                                    <ul id="trackerCustomTodosList" class="space-y-2 text-sm">
+                                        <!-- Custom todos mapped -->
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const monthlyVdoTopics = {
+            "2026-08": "ব্র্যাক সুরক্ষা নীতিমালা • মানসম্মত বীজ চেনার উপায় ও বীজ বপন কৌশল",
+            "2026-09": "সাপে কাটলে করণীয় • গবাদিপশু ও হাঁস-মুরগির কৃমিমুক্তকরণ",
+            "2026-07": "নারীর ক্ষমতায়ন ও পরিবারে যৌথ সিদ্ধান্ত গ্রহণ • মাদকাশক্তির কুফল"
+        };
+
+        const homeVisitTopicsDB = [
+            { start: '2026-07-26', end: '2026-08-06', topic: 'ষাঁড়/বকনা/ছাগল-ভেড়ার জন্য উন্নত জাতের ঘাস চাষ ব্যবস্থাপনা' },
+            { start: '2026-08-09', end: '2026-08-20', topic: 'জলবায়ু পরিবর্তন, বিভিন্ন অঞ্চলের জলবায়ু পরিবর্তনের বিভিন্ন হ্যাজার্ড সমূহ' },
+            { start: '2026-08-23', end: '2026-09-03', topic: 'ষাঁড়/বকনা/ছাগল-ভেড়ার সাধারন রোগ সমূহ' },
+            { start: '2026-09-06', end: '2026-09-17', topic: 'গবাদিপশুর জন্য খড়ের বিকল্প খাদ্য বা ইউএমএস প্রস্তুতি' }
+        ];
+
+        const groupVisitTopicsDB = [
+            { start: '2026-07-26', end: '2026-08-06', topic: 'গর্ভবতীর পরিচর্যা ও শিশুর যত্ন' },
+            { start: '2026-08-09', end: '2026-08-20', topic: 'বাল্যবিবাহ ও বিয়ে রেজিস্ট্রেশন' },
+            { start: '2026-08-23', end: '2026-09-03', topic: 'খাদ্য ও পুষ্টি' },
+            { start: '2026-09-06', end: '2026-09-17', topic: 'যৌতুক' }
+        ];
+
+        const state = {
+            planMonth: '2026-08',
+            upazila: 'Batiaghata',
+            branch: 'Baliadanga',
+            staffName: 'Alamin Howlader',
+            designation: 'Program Organizer',
+            activeTab: 'calendar',
+            scheduleLogic: {
+                0: { firstHalf: "School Visit", secondHalf: "Shopnosarothi Meeting" }, 
+                1: { firstHalf: "Group Visit", secondHalf: "VDO Meeting" },          
+                2: { firstHalf: "Group Visit", secondHalf: "Home Visit" },           
+                3: { firstHalf: "SK Follow-up", secondHalf: "VDO Meeting" },         
+                4: { firstHalf: "Home Visit", secondHalf: "Home Visit" },            
+                5: { firstHalf: "Friday", secondHalf: "Friday" },                    
+                6: { firstHalf: "Saturday", secondHalf: "Saturday" }                 
+            },
+            locationsLogic: {
+                "School Visit": ["Katianangla"],
+                "Group Visit": ["Katianangla", "Hetalbunia", "Hatbati"],
+                "Home Visit": ["Katianangla", "Hetalbunia", "Hatbati"],
+                "Shopnosarothi Meeting": ["Dewatala", "Hogolbunia", "Parbatiaghata"],
+                "VDO Meeting": ["Katianangla", "Hetalbunia", "Hatbati", "Gangarampur"],
+                "SK Follow-up": ["Katianangla", "Batiaghata", "Jolma"],
+                "Operational Meeting": ["Office"],
+                "Training & Official Work": ["Head Office", "Training Center", "Regional Office"]
+            },
+            topicsLogic: {
+                "VDO Meeting": "Topics integrated from Monthly Plan",
+                "Group Visit": "Issues dynamically mapped by date range",
+                "Home Visit": "Topics dynamically mapped by date range",
+                "Shopnosarothi Meeting": "Topics integrated from Manual Upload",
+                "Training & Official Work": "Special Official Training & Briefing"
+            },
+            shopnoSarothiTopicsDB: [
+                { id: 1, date: '2026-08-09', topic: 'Child Rights & Education Continuity' },
+                { id: 2, date: '2026-08-23', topic: 'Adolescent Health & Hygiene' }
+            ],
+            customTrainings: [
+                {
+                    id: 1, date: '2026-08-10', half: 'firstHalf', 
+                    activity: 'Training & Official Work', location: 'Training Center', time: '9:00-1:00',
+                    details: 'Annual Staff Capacity Building on SB Guidelines.'
+                }
+            ],
+            smartGoals: {
+                specific: 'Ensure graduation of 2025 cohort (29 UPG members) and follow-up 2026 cohort. Set up 3 new Shopnosarothi clubs.',
+                measurable: 'Conduct 2 Home Visits/month per member. 192 VDO meetings per year. Achieve 100% digital MIS.',
+                achievable: 'Conduct planned daily field visits via Top Sheet working hours mapping in Batiaghata communities.',
+                relevant: 'Directly supports IDP Coast targets for UPG graduation, climate resilience, and safeguarding.',
+                timeBound: 'Execute entirely within August 2026. Reporting finalized by Sept 5th.'
+            },
+            calendarDays: [],
+            customTodos: [], 
+            dailyReports: {} 
+        };
+
+        const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        let currentTrackerDate = '';
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-content-${tabId}`).classList.remove('hidden');
+
+            document.querySelectorAll('[id^="tab-btn-"]').forEach(btn => {
+                btn.className = "shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent";
+            });
+            const activeBtn = document.getElementById(`tab-btn-${tabId}`);
+            activeBtn.className = "shrink-0 px-4 sm:px-6 py-4 font-semibold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-emerald-700 border-b-2 border-emerald-700 bg-white cursor-pointer";
+        }
+
+        function formatPrintDate(dateObj) {
+            const day = dateObj.getDate();
+            const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            const month = monthNames[dateObj.getMonth()];
+            const year = dateObj.getFullYear().toString().slice(-2);
+            return `${String(day).padStart(2, '0')}-${month}-${year}`;
+        }
+
+        function formatMonthYear(monthStr) {
+            const [year, month] = monthStr.split('-');
+            const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+            return date.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+        }
+
+        function flashMsg(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 2000);
+        }
+
+        function getTopicForDate(dateStr, activity) {
+            if (activity === 'VDO Meeting') {
+                const month = dateStr.substring(0, 7);
+                return monthlyVdoTopics[month] || "Regular Monthly VDO Agenda";
+            }
+            if (activity === 'Home Visit') {
+                const match = homeVisitTopicsDB.find(t => dateStr >= t.start && dateStr <= t.end);
+                return match ? match.topic : state.topicsLogic['Home Visit'] || "General Home Visit";
+            }
+            if (activity === 'Group Visit') {
+                const match = groupVisitTopicsDB.find(t => dateStr >= t.start && dateStr <= t.end);
+                return match ? match.topic : state.topicsLogic['Group Visit'] || "General Group Visit";
+            }
+            if (activity === 'Shopnosarothi Meeting') {
+                const match = state.shopnoSarothiTopicsDB.find(t => t.date === dateStr);
+                return match ? match.topic : state.topicsLogic['Shopnosarothi Meeting'] || "General Session";
+            }
+            return state.topicsLogic[activity] || '';
+        }
+
+        function generateCalendar() {
+            const monthString = state.planMonth;
+            const [year, month] = monthString.split('-');
+            const endDate = new Date(parseInt(year), parseInt(month), 0);
+            
+            const days = [];
+            let locationTrackers = {}; 
+            
+            let lastWorkingDayIndex = -1;
+            for (let i = endDate.getDate(); i > 0; i--) {
+                const d = new Date(parseInt(year), parseInt(month) - 1, i);
+                if (d.getDay() >= 0 && d.getDay() <= 4) { 
+                    lastWorkingDayIndex = i;
+                    break;
+                }
+            }
+
+            for (let i = 1; i <= endDate.getDate(); i++) {
+                const currentDate = new Date(parseInt(year), parseInt(month) - 1, i);
+                const dayOfWeek = currentDate.getDay(); 
+                const formattedDateStr = `${year}-${month}-${String(i).padStart(2, '0')}`;
+                
+                let activities = { firstHalf: '', secondHalf: '' };
+                let location1 = 'N/A';
+                let location2 = 'N/A';
+                let time1 = 'N/A';
+                let time2 = 'N/A';
+                
+                let isWorkingDay = dayOfWeek >= 0 && dayOfWeek <= 4; 
+
+                activities = { ...state.scheduleLogic[dayOfWeek] };
+
+                if (isWorkingDay) {
+                    if (i === lastWorkingDayIndex) {
+                        activities.secondHalf = "Operational Meeting";
+                    }
+
+                    const getNextLocation = (activity) => {
+                        const locs = state.locationsLogic[activity];
+                        if (!locs || locs.length === 0) return 'N/A';
+                        if (locationTrackers[activity] === undefined) locationTrackers[activity] = 0;
+                        const loc = locs[locationTrackers[activity] % locs.length]; 
+                        locationTrackers[activity]++;
+                        return loc;
+                    };
+
+                    location1 = getNextLocation(activities.firstHalf);
+                    location2 = getNextLocation(activities.secondHalf);
+                    time1 = '8:30-1:30';
+                    time2 = '2:30-5:30';
+                }
+                
+                const matchingTrainings = state.customTrainings.filter(t => t.date === formattedDateStr);
+
+                matchingTrainings.forEach(training => {
+                    if (training.half === 'firstHalf' || training.half === 'both') {
+                        activities.firstHalf = training.activity;
+                        location1 = training.location;
+                        time1 = training.time;
+                    }
+                    if (training.half === 'secondHalf' || training.half === 'both') {
+                        activities.secondHalf = training.activity;
+                        location2 = training.location;
+                        time2 = training.time;
+                    }
+                });
+
+                let defaultNotes = '';
+                if (isWorkingDay || matchingTrainings.length > 0) {
+                    const t1 = getTopicForDate(formattedDateStr, activities.firstHalf);
+                    const t2 = getTopicForDate(formattedDateStr, activities.secondHalf);
+                    const note1 = t1 ? `[1st] ${t1} ` : '';
+                    const note2 = t2 ? `[2nd] ${t2}` : '';
+                    defaultNotes = (note1 + note2).trim();
+                }
+
+                const dailyTodos = state.customTodos.filter(t => t.date === formattedDateStr);
+                if (dailyTodos.length > 0) {
+                    const todoNotes = dailyTodos.map(t => `[Task] ${t.task}`).join(' | ');
+                    defaultNotes = defaultNotes ? defaultNotes + ' | ' + todoNotes : todoNotes;
+                }
+
+                days.push({
+                    date: currentDate, dateStr: formattedDateStr, dateNum: i, isWorkingDay,
+                    ...activities, location1, location2, time1, time2, notes: defaultNotes
+                });
+            }
+            state.calendarDays = days;
+            renderAll();
+        }
+
+        function generateSmartGoalsAI() {
+            // Simulated AI refinement based on SB_Objective_Setting_Alamin_Draft
+            state.smartGoals = {
+                specific: `Execute 100% of Shopno Sarothi life skills sessions based on manual uploads. Ensure graduation follow-ups for 2025 cohort (${state.branch} branch) and finalize 4 community mapping cycles.`,
+                measurable: `Verify attendance in 16 VDO sessions/month. Complete 24 Home Visits/month focusing strictly on climate-resilient agriculture (UMS prep). Zero safeguarding breaches recorded.`,
+                achievable: `By integrating Daily Action Tracker with field movements (8:30-5:30) minimizing commute times between Batiaghata communities using precise Top Sheet layout mapping.`,
+                relevant: `Directly aligns with BRAC IDP Coast targets: UPG Graduation acceleration, preventative health check mapping, and zero-tolerance gender-based violence (yowtuk/child marriage).`,
+                timeBound: `Achieve all specific topic deliveries strictly within the ${formatMonthYear(state.planMonth)} working windows. Tracker closure by 5th of next month.`
+            };
+            renderSmartGoals();
+            flashMsg('smartMsg');
+        }
+
+        function addShopnoSarothiTopic() {
+            const date = document.getElementById('newSSDate').value;
+            const topic = document.getElementById('newSSTopic').value;
+            if(!date || !topic) return;
+
+            state.shopnoSarothiTopicsDB.push({ id: Date.now(), date, topic });
+            document.getElementById('newSSTopic').value = '';
+            
+            generateCalendar();
+            renderDetailsActionPlan();
+        }
+
+        function removeSSTopic(id) {
+            state.shopnoSarothiTopicsDB = state.shopnoSarothiTopicsDB.filter(t => t.id !== id);
+            generateCalendar();
+            renderDetailsActionPlan();
+        }
+
+        function addCustomTraining(e) {
+            e.preventDefault();
+            const date = document.getElementById('newTrainingDate').value;
+            const half = document.getElementById('newTrainingHalf').value;
+            const activity = document.getElementById('newTrainingActivity').value;
+            const location = document.getElementById('newTrainingLocation').value;
+            const time = document.getElementById('newTrainingTime').value;
+            const details = document.getElementById('newTrainingDetails').value;
+
+            if(!date) return;
+
+            state.customTrainings.push({
+                id: Date.now(), date, half, activity, location, time, details
+            });
+            
+            // clear form slightly
+            document.getElementById('newTrainingDetails').value = '';
+            generateCalendar();
+        }
+
+        function removeCustomTraining(id) {
+            state.customTrainings = state.customTrainings.filter(t => t.id !== id);
+            generateCalendar();
+        }
+
+        function handleDayUpdate(index, field, value) {
+            state.calendarDays[index][field] = value;
+            if (field === 'firstHalf' || field === 'secondHalf') {
+                const day = state.calendarDays[index];
+                const t1 = getTopicForDate(day.dateStr, day.firstHalf);
+                const t2 = getTopicForDate(day.dateStr, day.secondHalf);
+                const note1 = t1 ? `[1st] ${t1} ` : '';
+                const note2 = t2 ? `[2nd] ${t2}` : '';
+                state.calendarDays[index].notes = (note1 + note2).trim();
+            }
+        }
+
+        function loadTrackerForDate(dateStr) {
+            currentTrackerDate = dateStr;
+            document.getElementById('printTrackerDate').textContent = dateStr;
+            
+            if (!state.dailyReports[dateStr]) {
+                state.dailyReports[dateStr] = {
+                    manualPlans: [], fieldWork: {}, safeguarding: '', achievements: '', finance: []
+                };
+            }
+            const report = state.dailyReports[dateStr];
+            
+            let dailyPlans = [];
+            const dayData = state.calendarDays.find(d => d.dateStr === dateStr);
+            if (dayData && dayData.isWorkingDay) {
+                if (dayData.firstHalf) dailyPlans.push({ label: `[1st Half] ${dayData.firstHalf}`, loc: dayData.location1 });
+                if (dayData.secondHalf) dailyPlans.push({ label: `[2nd Half] ${dayData.secondHalf}`, loc: dayData.location2 });
+            }
+            
+            state.customTodos.filter(t => t.date === dateStr).forEach(t => dailyPlans.push({ label: `[Custom Task] ${t.task}`, loc: 'N/A' }));
+            report.manualPlans.forEach(mp => dailyPlans.push({ label: `[Manual] ${mp}`, loc: 'N/A', isManual: true }));
+
+            const fwBody = document.getElementById('trackerFieldWorkBody');
+            fwBody.innerHTML = '';
+            
+            if (dailyPlans.length === 0) {
+                fwBody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500 italic">No activities planned for this date.</td></tr>`;
+            } else {
+                dailyPlans.forEach((plan, idx) => {
+                    const planId = plan.label; 
+                    if (!report.fieldWork[planId]) report.fieldWork[planId] = { qty: '', obs: '', feedback: '', isAchiev: false };
+                    const fwData = report.fieldWork[planId];
+                    
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-50 transition-colors";
+                    tr.innerHTML = `
+                        <td class="p-2 border-b border-slate-100 align-top">
+                            <div class="font-medium text-slate-800">${plan.label}</div>
+                            <div class="text-xs text-slate-500 mt-1 flex items-center gap-1">📍 ${plan.loc}</div>
+                        </td>
+                        <td class="p-2 border-b border-slate-100 align-top">
+                            <input type="text" value="${fwData.qty}" oninput="updateFieldWork('${planId}', 'qty', this.value)" placeholder="e.g. 15" class="w-full border border-slate-200 rounded p-1.5 text-sm outline-none focus:border-emerald-500 print:border-none print:p-0 print:bg-transparent" />
+                        </td>
+                        <td class="p-2 border-b border-slate-100 align-top">
+                            <textarea oninput="updateFieldWork('${planId}', 'obs', this.value)" class="w-full h-16 border border-slate-200 rounded p-1.5 text-sm outline-none resize-none focus:border-emerald-500 print:border-none print:p-0 print:h-auto print:bg-transparent">${fwData.obs}</textarea>
+                        </td>
+                        <td class="p-2 border-b border-slate-100 align-top">
+                            <textarea oninput="updateFieldWork('${planId}', 'feedback', this.value)" class="w-full h-16 border border-slate-200 rounded p-1.5 text-sm outline-none resize-none focus:border-emerald-500 print:border-none print:p-0 print:h-auto print:bg-transparent">${fwData.feedback}</textarea>
+                        </td>
+                        <td class="p-2 border-b border-slate-100 align-top text-center print:hidden">
+                            <input type="checkbox" ${fwData.isAchiev ? 'checked' : ''} onchange="updateFieldWork('${planId}', 'isAchiev', this.checked)" class="w-4 h-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500 cursor-pointer mt-2" title="Mark as Achievement" />
+                        </td>
+                    `;
+                    fwBody.appendChild(tr);
+                });
+            }
+
+            document.getElementById('trackerSafeguarding').value = report.safeguarding || '';
+            document.getElementById('trackerAchievements').value = report.achievements || '';
+
+            renderFinanceTable();
+            renderTodos(dateStr);
+        }
+
+        function renderFinanceTable() {
+            const tbody = document.getElementById('trackerFinanceBody');
+            tbody.innerHTML = '';
+            const finance = state.dailyReports[currentTrackerDate].finance;
+
+            if (finance.length === 0) {
+                finance.push({ desc: '', qty: '', taka: '' });
+            }
+
+            let grandTotal = 0;
+            finance.forEach((item, index) => {
+                appendFinanceRowToDOM(index, item);
+                grandTotal += (Number(item.qty) * Number(item.taka)) || 0;
+            });
+            document.getElementById('financeGrandTotal').textContent = grandTotal.toFixed(2);
+        }
+
+        function appendFinanceRowToDOM(index, item) {
+            const tbody = document.getElementById('trackerFinanceBody');
+            const tr = document.createElement('tr');
+            tr.id = `finance-row-${index}`;
+            tr.className = "hover:bg-slate-50 transition-colors";
+            const total = (Number(item.qty) * Number(item.taka)) || 0;
+            tr.innerHTML = `
+                <td class="p-2 border-b border-slate-100">
+                    <input type="text" value="${item.desc}" oninput="handleFinanceInput(${index}, 'desc', this.value)" class="w-full border border-slate-200 rounded p-1.5 text-sm outline-none focus:border-emerald-500 print:border-none print:p-0 print:bg-transparent" placeholder="Item description" />
+                </td>
+                <td class="p-2 border-b border-slate-100">
+                    <input type="number" value="${item.qty}" oninput="handleFinanceInput(${index}, 'qty', this.value)" class="w-full border border-slate-200 rounded p-1.5 text-sm outline-none focus:border-emerald-500 text-center print:border-none print:p-0 print:bg-transparent print:text-center" placeholder="0" />
+                </td>
+                <td class="p-2 border-b border-slate-100">
+                    <input type="number" value="${item.taka}" oninput="handleFinanceInput(${index}, 'taka', this.value)" class="w-full border border-slate-200 rounded p-1.5 text-sm outline-none focus:border-emerald-500 text-right print:border-none print:p-0 print:bg-transparent print:text-right" placeholder="0.00" />
+                </td>
+                <td class="p-2 border-b border-slate-100 text-right font-medium text-slate-700" id="finance-total-${index}">
+                    ${total.toFixed(2)}
+                </td>
+                <td class="p-2 border-b border-slate-100 text-center print:hidden">
+                    <button onclick="removeFinanceRow(${index})" class="text-rose-500 hover:text-rose-700 p-1 rounded hover:bg-rose-50" title="Remove">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+            lucide.createIcons({root: tr});
+        }
+
+        function handleFinanceInput(index, field, val) {
+            const finance = state.dailyReports[currentTrackerDate].finance;
+            finance[index][field] = val;
+
+            const qty = Number(finance[index].qty) || 0;
+            const taka = Number(finance[index].taka) || 0;
+            document.getElementById(`finance-total-${index}`).textContent = (qty * taka).toFixed(2);
+
+            let grandTotal = 0;
+            finance.forEach(f => { grandTotal += (Number(f.qty) * Number(f.taka)) || 0; });
+            document.getElementById('financeGrandTotal').textContent = grandTotal.toFixed(2);
+
+            // Magic continuous addition: if editing the last row and it's not empty, silently add a new blank row!
+            if (index === finance.length - 1 && val.trim() !== '') {
+                const newItem = { desc: '', qty: '', taka: '' };
+                finance.push(newItem);
+                appendFinanceRowToDOM(finance.length - 1, newItem);
+            }
+        }
+
+        function removeFinanceRow(index) {
+            state.dailyReports[currentTrackerDate].finance.splice(index, 1);
+            renderFinanceTable();
+        }
+
+        function updateFieldWork(planId, field, value) {
+            if (state.dailyReports[currentTrackerDate]) {
+                state.dailyReports[currentTrackerDate].fieldWork[planId][field] = value;
+            }
+        }
+
+        function saveTrackerData() {
+            if (state.dailyReports[currentTrackerDate]) {
+                state.dailyReports[currentTrackerDate].safeguarding = document.getElementById('trackerSafeguarding').value;
+                state.dailyReports[currentTrackerDate].achievements = document.getElementById('trackerAchievements').value;
+            }
+        }
+
+        function addManualPlan() {
+            const task = prompt("Enter manual activity for today:");
+            if (task && task.trim() !== '') {
+                state.dailyReports[currentTrackerDate].manualPlans.push(task.trim());
+                loadTrackerForDate(currentTrackerDate);
+            }
+        }
+
+        function pullAchievements() {
+            const report = state.dailyReports[currentTrackerDate];
+            if(!report) return;
+            
+            let autoAchievs = [];
+            Object.entries(report.fieldWork).forEach(([planId, data]) => {
+                if(data.isAchiev) {
+                    let text = `✔️ ${planId}`;
+                    if(data.qty) text += ` (Qty: ${data.qty})`;
+                    if(data.obs) text += ` - ${data.obs}`;
+                    autoAchievs.push(text);
+                }
+            });
+
+            if(autoAchievs.length > 0) {
+                const currentText = document.getElementById('trackerAchievements').value;
+                const newText = (currentText ? currentText + '\n\n' : '') + autoAchievs.join('\n');
+                document.getElementById('trackerAchievements').value = newText;
+                saveTrackerData();
+                flashMsg('achievMsg');
+            }
+        }
+
+        function renderTodos(dateStr) {
+            const nextDayObj = new Date(dateStr);
+            nextDayObj.setDate(nextDayObj.getDate() + 1);
+            const nextDateStr = nextDayObj.toISOString().split('T')[0];
+            
+            const tomorrowList = document.getElementById('trackerTomorrowPlan');
+            tomorrowList.innerHTML = '';
+            
+            const tmwData = state.calendarDays.find(d => d.dateStr === nextDateStr);
+            if (tmwData && tmwData.isWorkingDay) {
+                if (tmwData.firstHalf) tomorrowList.innerHTML += `<li><strong>1st Half:</strong> ${tmwData.firstHalf} (${tmwData.location1})</li>`;
+                if (tmwData.secondHalf) tomorrowList.innerHTML += `<li><strong>2nd Half:</strong> ${tmwData.secondHalf} (${tmwData.location2})</li>`;
+            } else {
+                tomorrowList.innerHTML = `<li class="text-slate-400 italic">No official plan / Holiday on ${nextDateStr}.</li>`;
+            }
+
+            document.getElementById('newTodoDate').value = nextDateStr; 
+
+            const customList = document.getElementById('trackerCustomTodosList');
+            customList.innerHTML = '';
+            
+            const sortedTodos = [...state.customTodos].sort((a, b) => a.date.localeCompare(b.date));
+            if(sortedTodos.length === 0) customList.innerHTML = `<div class="text-slate-400 text-xs italic">No custom tasks added.</div>`;
+
+            sortedTodos.forEach(todo => {
+                const li = document.createElement('li');
+                li.className = "flex justify-between items-center bg-blue-50 p-2 rounded print:border print:border-slate-200 print:bg-transparent";
+                li.innerHTML = `
+                    <div>
+                        <span class="bg-blue-200 text-blue-900 text-[10px] px-1.5 py-0.5 rounded font-bold mr-2">${todo.date}</span>
+                        <span class="text-slate-700 font-medium">${todo.task}</span>
+                    </div>
+                    <button onclick="removeCustomTodo(${todo.id})" class="text-rose-500 hover:text-rose-700 p-1 print:hidden" title="Remove Task">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                `;
+                customList.appendChild(li);
+            });
+            lucide.createIcons();
+        }
+
+        function addCustomTodo() {
+            const date = document.getElementById('newTodoDate').value;
+            const task = document.getElementById('newTodoTask').value;
+            if(!date || !task.trim()) return;
+
+            state.customTodos.push({ id: Date.now(), date, task: task.trim() });
+            document.getElementById('newTodoTask').value = '';
+            
+            generateCalendar(); 
+            loadTrackerForDate(currentTrackerDate);
+            flashMsg('todoMsg');
+        }
+
+        function removeCustomTodo(id) {
+            state.customTodos = state.customTodos.filter(t => t.id !== id);
+            generateCalendar();
+            loadTrackerForDate(currentTrackerDate);
+        }
+
+        function regenerateCalendar() { generateCalendar(); }
+
+        function renderCalendarTable() {
+            const tbody = document.getElementById('calendarTableBody');
+            tbody.innerHTML = '';
+
+            state.calendarDays.forEach((day, index) => {
+                const tr = document.createElement('tr');
+                tr.className = "text-center";
+                tr.innerHTML = `
+                    <td class="border border-black px-1 py-0 whitespace-nowrap bg-slate-50/50">${formatPrintDate(day.date)}</td>
+                    <td class="border border-black p-0">
+                        <input value="${day.location1 || ''}" oninput="handleDayUpdate(${index}, 'location1', this.value)" class="w-full h-full text-center outline-none bg-transparent py-0.5 px-1 focus:bg-emerald-50 text-[11px] sm:text-xs" />
+                    </td>
+                    <td class="border border-black p-0">
+                        <input value="${day.firstHalf || ''}" oninput="handleDayUpdate(${index}, 'firstHalf', this.value)" title="${day.notes}" class="w-full h-full text-center outline-none bg-transparent py-0.5 px-1 focus:bg-emerald-50 text-[11px] sm:text-xs font-medium" />
+                    </td>
+                    <td class="border border-black p-0">
+                        <input value="${day.time1 || ''}" oninput="handleDayUpdate(${index}, 'time1', this.value)" class="w-full h-full text-center outline-none bg-transparent py-0.5 px-1 focus:bg-emerald-50 text-[11px] sm:text-xs whitespace-nowrap" />
+                    </td>
+                    <td class="border border-black p-0">
+                        <input value="${day.location2 || ''}" oninput="handleDayUpdate(${index}, 'location2', this.value)" class="w-full h-full text-center outline-none bg-transparent py-0.5 px-1 focus:bg-emerald-50 text-[11px] sm:text-xs" />
+                    </td>
+                    <td class="border border-black p-0">
+                        <input value="${day.secondHalf || ''}" oninput="handleDayUpdate(${index}, 'secondHalf', this.value)" title="${day.notes}" class="w-full h-full text-center outline-none bg-transparent py-0.5 px-1 focus:bg-emerald-50 text-[11px] sm:text-xs font-medium" />
+                    </td>
+                    <td class="border border-black p-0">
+                        <input value="${day.time2 || ''}" oninput="handleDayUpdate(${index}, 'time2', this.value)" class="w-full h-full text-center outline-none bg-transparent py-0.5 px-1 focus:bg-emerald-50 text-[11px] sm:text-xs whitespace-nowrap" />
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderDetailsActionPlan() {
+            const currentVdoTopic = monthlyVdoTopics[state.planMonth] || "No specific topic mapped for this month.";
+            document.getElementById('vdoMeetingTopicDisplay').innerHTML = `<strong>Topic:</strong> ${currentVdoTopic}`;
+
+            const isOverlap = (startStr, endStr) => {
+                const s = startStr.substring(0, 7);
+                const e = endStr.substring(0, 7);
+                return s === state.planMonth || e === state.planMonth;
+            };
+
+            const formatRange = (start, end) => `${start.split('-').reverse().join('/')} - ${end.split('-').reverse().join('/')}`;
+
+            // Group Visit 
+            const gvBody = document.getElementById('groupVisitTopicBody');
+            gvBody.innerHTML = '';
+            groupVisitTopicsDB.filter(t => isOverlap(t.start, t.end)).forEach(t => {
+                gvBody.innerHTML += `
+                    <tr class="hover:bg-emerald-100/50 transition-colors">
+                        <td class="px-4 py-3 whitespace-nowrap font-medium text-emerald-900 border-b border-emerald-50">${formatRange(t.start, t.end)}</td>
+                        <td class="px-4 py-3 border-b border-emerald-50">${t.topic}</td>
+                    </tr>
+                `;
+            });
+
+            // Home Visit
+            const hvBody = document.getElementById('homeVisitTopicBody');
+            hvBody.innerHTML = '';
+            homeVisitTopicsDB.filter(t => isOverlap(t.start, t.end)).forEach(t => {
+                hvBody.innerHTML += `
+                    <tr class="hover:bg-amber-100/50 transition-colors">
+                        <td class="px-4 py-3 whitespace-nowrap font-medium text-amber-900 border-b border-amber-50">${formatRange(t.start, t.end)}</td>
+                        <td class="px-4 py-3 border-b border-amber-50">${t.topic}</td>
+                    </tr>
+                `;
+            });
+
+            // Shopno Sarothi Dynamic Topics
+            const ssBody = document.getElementById('ssTopicBody');
+            ssBody.innerHTML = '';
+            state.shopnoSarothiTopicsDB.forEach(t => {
+                ssBody.innerHTML += `
+                    <tr class="hover:bg-indigo-50/80 transition-colors">
+                        <td class="px-4 py-3 whitespace-nowrap font-medium text-indigo-900 border-b border-indigo-50">${t.date}</td>
+                        <td class="px-4 py-3 border-b border-indigo-50">${t.topic}</td>
+                        <td class="px-4 py-3 border-b border-indigo-50 text-right">
+                            <button onclick="removeSSTopic(${t.id})" class="text-rose-500 hover:text-rose-700 p-1" title="Remove Topic"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+            if(state.shopnoSarothiTopicsDB.length === 0) ssBody.innerHTML = `<tr><td colspan="3" class="px-4 py-3 text-slate-400 italic">No Shopno Sarothi topics manually added yet.</td></tr>`;
+
+            // Training & Official Work Dynamic details
+            const trBody = document.getElementById('trainingDetailsBody');
+            trBody.innerHTML = '';
+            state.customTrainings.filter(t => t.date.substring(0,7) === state.planMonth).forEach(t => {
+                trBody.innerHTML += `
+                    <tr class="hover:bg-teal-50/80 transition-colors bg-white">
+                        <td class="px-4 py-3 whitespace-nowrap font-medium text-teal-900 border-b border-teal-50">${t.date}</td>
+                        <td class="px-4 py-3 border-b border-teal-50 font-semibold">${t.activity}</td>
+                        <td class="px-4 py-3 border-b border-teal-50 text-slate-700">${t.details || '<span class="italic text-slate-400">No details provided</span>'}</td>
+                    </tr>
+                `;
+            });
+            if(state.customTrainings.length === 0) trBody.innerHTML = `<tr><td colspan="3" class="px-4 py-3 text-slate-400 italic bg-white">No trainings defined for this month.</td></tr>`;
+
+            lucide.createIcons();
+        }
+
+        function updateCredentialDisplays() {
+            document.getElementById('displayUpazila').textContent = state.upazila;
+            document.getElementById('displayBranch').textContent = state.branch;
+            document.getElementById('displayStaffName').textContent = state.staffName;
+            document.getElementById('signatureStaffName').textContent = state.staffName;
+            document.getElementById('signatureDesignation').textContent = state.designation;
+            document.getElementById('displayMonthYear').textContent = formatMonthYear(state.planMonth);
+            document.getElementById('detailsMonthDisplay').textContent = formatMonthYear(state.planMonth);
+            document.getElementById('printTrackerStaff').textContent = state.staffName;
+        }
+
+        function updateSmartGoal(field, val) { state.smartGoals[field] = val; }
+        function renderSmartGoals() {
+            document.getElementById('smartSpecific').value = state.smartGoals.specific;
+            document.getElementById('smartMeasurable').value = state.smartGoals.measurable;
+            document.getElementById('smartAchievable').value = state.smartGoals.achievable;
+            document.getElementById('smartRelevant').value = state.smartGoals.relevant;
+            document.getElementById('smartTimeBound').value = state.smartGoals.timeBound;
+        }
+
+        function renderTrainingRules() {
+            const container = document.getElementById('trainingRulesContainer');
+            document.getElementById('trainingListHeader').textContent = `Configured Training & Official Work Rules (${state.customTrainings.length})`;
+            
+            if(state.customTrainings.length === 0) {
+                container.innerHTML = `<div class="p-6 text-center text-slate-400 text-sm">No custom training rules defined yet. Add one above.</div>`;
+                return;
+            }
+
+            container.innerHTML = '';
+            state.customTrainings.forEach(item => {
+                const div = document.createElement('div');
+                div.className = "p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 hover:bg-slate-50/50 transition-colors";
+                div.innerHTML = `
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-emerald-800 text-sm">${item.activity}</span>
+                            <span class="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-xs font-medium">${item.date}</span>
+                            <span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-xs font-medium capitalize">${item.half.replace('Half', ' half')}</span>
+                        </div>
+                        <div class="text-xs text-slate-500 flex items-center gap-3">
+                            <span>📍 Location: <strong>${item.location}</strong></span>
+                            <span>⏰ Time: <strong>${item.time}</strong></span>
+                        </div>
+                        <div class="text-xs text-slate-600 mt-1 italic pr-4">${item.details}</div>
+                    </div>
+                    <button onclick="removeCustomTraining(${item.id})" class="shrink-0 text-rose-600 hover:text-rose-800 p-2 rounded-lg hover:bg-rose-50 transition-colors text-sm flex items-center gap-1 font-medium cursor-pointer">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Remove
+                    </button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function renderTopicsMapping() {
+            const container = document.getElementById('topicsMappingContainer');
+            container.innerHTML = '';
+            Object.entries(state.topicsLogic).forEach(([activity, note]) => {
+                const row = document.createElement('div');
+                row.className = "flex flex-col sm:flex-row gap-3 items-start sm:items-center border-b border-slate-100 pb-4 last:border-0 last:pb-0";
+                row.innerHTML = `
+                    <div class="w-full sm:w-1/3 font-semibold text-slate-700 text-sm">${activity}</div>
+                    <input type="text" value="${note}" oninput="state.topicsLogic['${activity}'] = this.value" class="w-full sm:w-2/3 border border-slate-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-emerald-500 outline-none text-sm text-slate-700 bg-slate-50/50" />
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function renderWeeklyScheduleSetup() {
+            const tbody = document.getElementById('weeklyScheduleTableBody');
+            tbody.innerHTML = '';
+            DAYS_OF_WEEK.forEach((dayName, idx) => {
+                const logic = state.scheduleLogic[idx];
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50/50 transition-colors";
+                tr.innerHTML = `
+                    <td class="p-3 font-medium text-slate-700">${dayName}</td>
+                    <td class="p-3">
+                        <input type="text" value="${logic.firstHalf}" oninput="state.scheduleLogic[${idx}].firstHalf = this.value" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-emerald-500 outline-none text-sm bg-slate-50/50" />
+                    </td>
+                    <td class="p-3">
+                        <input type="text" value="${logic.secondHalf}" oninput="state.scheduleLogic[${idx}].secondHalf = this.value" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-emerald-500 outline-none text-sm bg-slate-50/50" />
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderAll() {
+            updateCredentialDisplays();
+            renderSmartGoals();
+            renderDetailsActionPlan();
+            renderCalendarTable();
+            renderTrainingRules();
+            renderTopicsMapping();
+            renderWeeklyScheduleSetup();
+            
+            if (!currentTrackerDate) {
+                const defaultDateStr = "2026-08-15"; 
+                document.getElementById('trackerDateInput').value = defaultDateStr;
+                loadTrackerForDate(defaultDateStr);
+            } else {
+                loadTrackerForDate(currentTrackerDate);
+            }
+            lucide.createIcons();
+        }
+
+        document.getElementById('planMonthInput').addEventListener('change', (e) => {
+            state.planMonth = e.target.value;
+            generateCalendar();
+        });
+
+        window.onload = function() {
+            generateCalendar();
+        };
+    </script>
+</body>
+</html>
