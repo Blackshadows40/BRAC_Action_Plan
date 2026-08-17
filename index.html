@@ -6,17 +6,107 @@
     <title>BRAC Action Plan & Web Portal</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50:  '#FFF0F9',
+                            100: '#FFDBF1',
+                            200: '#FFB2E0',
+                            300: '#FF80CC',
+                            400: '#FF4DB8',
+                            500: '#FF1AA3',
+                            600: '#EB008D',
+                            700: '#C20074',
+                            800: '#99005C',
+                            900: '#700043',
+                            950: '#4C002E'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif']
+                    },
+                    boxShadow: {
+                        'brand': '0 8px 24px -8px rgba(235, 0, 141, 0.35)',
+                        'brand-lg': '0 20px 40px -12px rgba(235, 0, 141, 0.30)'
+                    }
+                }
+            }
+        }
+    </script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- Google API Client & Identity Services (for optional Google Tasks sync) -->
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <meta name="theme-color" content="#EB008D">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%23EB008D'/%3E%3Ctext x='50' y='68' font-family='Arial' font-weight='900' font-size='55' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
+
     <style>
+        :root {
+            --brand: #EB008D;
+            --brand-dark: #700043;
+        }
         body {
             font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
         }
+
+        /* Smooth, modern interaction feel across the app */
+        button, .tab-btn, input, select, textarea, a {
+            transition: all 0.18s ease;
+        }
+        button:active {
+            transform: scale(0.97);
+        }
+        *:focus-visible {
+            outline: 2px solid var(--brand);
+            outline-offset: 2px;
+        }
+
+        /* Tab underline slide-in feel */
+        #tab-btn-calendar, #tab-btn-tracker, #tab-btn-details, #tab-btn-training, #tab-btn-smart, #tab-btn-setup {
+            position: relative;
+        }
+
+        /* Snap scrolling for the mobile tab bar */
+        .tabs-scroll {
+            scroll-snap-type: x proximity;
+        }
+        .tabs-scroll > button {
+            scroll-snap-align: start;
+        }
+
+        /* Subtle card lift on hover for desktop pointer devices */
+        @media (hover: hover) {
+            .lift-hover:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.15);
+            }
+        }
+
+        /* Decorative pinwheel logomark, drawn in CSS so it always matches the brand palette */
+        .brac-mark {
+            width: 38px;
+            height: 38px;
+            position: relative;
+            flex-shrink: 0;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15));
+        }
+        .brac-mark span {
+            position: absolute;
+            width: 50%;
+            height: 50%;
+            background: #fff;
+            border-radius: 0 100% 0 0;
+        }
+        .brac-mark span:nth-child(1) { top: 0; left: 0; border-radius: 0 100% 0 0; }
+        .brac-mark span:nth-child(2) { top: 0; left: 50%; border-radius: 0 0 100% 0; opacity: 0.85; }
+        .brac-mark span:nth-child(3) { top: 50%; left: 50%; border-radius: 0 0 0 100%; opacity: 0.7; }
+        .brac-mark span:nth-child(4) { top: 50%; left: 0; border-radius: 100% 0 0 0; opacity: 0.55; }
         
         /* Enforce A4 Portrait for all printing as requested */
         @media print {
@@ -83,57 +173,67 @@
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-900 p-2 sm:p-6">
+<body class="min-h-screen bg-gradient-to-b from-brand-50/60 via-slate-100 to-slate-100 text-slate-900 p-2 sm:p-6">
 
     <div id="loadingOverlay" class="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center hidden">
-        <i data-lucide="loader-2" class="w-10 h-10 text-emerald-600 animate-spin mb-4"></i>
+        <i data-lucide="loader-2" class="w-10 h-10 text-brand-500 animate-spin mb-4"></i>
         <p class="font-medium text-slate-700">Syncing with Cloud Storage...</p>
     </div>
 
-    <div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden print:shadow-none print:bg-transparent print:w-full print:max-w-none">
+    <div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-brand-lg overflow-hidden print:shadow-none print:bg-transparent print:w-full print:max-w-none">
         
-        <div class="bg-gradient-to-r from-emerald-700 to-teal-800 p-6 text-white flex flex-col md:flex-row justify-between items-center print:hidden gap-4 relative">
-            <div id="cloudStatus" class="absolute top-2 right-2 text-xs font-medium bg-emerald-900/50 px-2 py-1 rounded text-emerald-100 flex items-center gap-1">
+        <div class="bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 px-4 py-5 sm:p-6 text-white flex flex-col md:flex-row justify-between items-start md:items-center print:hidden gap-4 relative overflow-hidden">
+            <!-- decorative ambient glow, purely visual -->
+            <div class="pointer-events-none absolute -top-16 -right-16 w-56 h-56 bg-white/10 rounded-full blur-3xl"></div>
+            <div class="pointer-events-none absolute -bottom-20 left-1/3 w-56 h-56 bg-brand-300/20 rounded-full blur-3xl"></div>
+
+            <div id="cloudStatus" class="absolute top-2 right-2 sm:top-3 sm:right-3 text-[11px] sm:text-xs font-medium bg-black/20 backdrop-blur-sm px-2 py-1 rounded-full text-brand-50 flex items-center gap-1 z-10">
                 <i data-lucide="cloud" class="w-3 h-3"></i> Connecting...
             </div>
-            <div>
-                <h1 class="text-2xl font-bold flex items-center gap-2">
-                    <i data-lucide="calendar" class="w-6 h-6"></i>
-                    BRAC Action Plan & Web Portal
-                </h1>
-                <p class="text-emerald-100 mt-1 text-sm">Automated scheduling, tracking, and cloud backup</p>
+
+            <div class="flex items-center gap-3 z-10">
+                <div class="brac-mark shrink-0">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-2xl font-extrabold leading-tight tracking-tight">
+                        BRAC Action Plan
+                    </h1>
+                    <p class="text-brand-100 text-[11px] sm:text-sm font-medium">Field portal &middot; scheduling, tracking &amp; cloud backup</p>
+                </div>
             </div>
-            <div class="flex flex-wrap gap-2 items-center">
-                <input type="month" id="planMonthInput" value="2026-08" class="bg-emerald-900 text-white border border-emerald-600 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"/>
+
+            <div class="flex flex-wrap gap-2 items-center z-10 w-full md:w-auto">
+                <input type="month" id="planMonthInput" value="2026-08" class="bg-white/10 text-white border border-white/25 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-200 text-sm backdrop-blur-sm placeholder-white/70"/>
                 
-                <button onclick="exportToExcel()" class="bg-white text-emerald-800 hover:bg-emerald-50 px-3 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 text-sm shadow-sm cursor-pointer" title="Export Top Sheet to CSV">
-                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Excel
+                <button onclick="exportToExcel()" class="bg-white text-brand-700 hover:bg-brand-50 hover:-translate-y-0.5 active:translate-y-0 px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-2 text-sm shadow-sm cursor-pointer" title="Export Top Sheet to CSV">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> <span class="hidden xs:inline sm:inline">Excel</span>
                 </button>
                 
-                <button onclick="window.print()" class="bg-white text-emerald-800 hover:bg-emerald-50 px-3 py-2 rounded-lg font-medium transition-colors flex items-center gap-2 text-sm shadow-sm cursor-pointer" title="Print Current View (A4 Portrait)">
-                    <i data-lucide="printer" class="w-4 h-4"></i> Print Top Sheet
+                <button onclick="window.print()" class="bg-white text-brand-700 hover:bg-brand-50 hover:-translate-y-0.5 active:translate-y-0 px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-2 text-sm shadow-sm cursor-pointer" title="Print Current View (A4 Portrait)">
+                    <i data-lucide="printer" class="w-4 h-4"></i> <span class="hidden xs:inline sm:inline">Print</span>
                 </button>
             </div>
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="flex border-b border-slate-200 print:hidden overflow-x-auto bg-slate-50">
-            <button onclick="switchTab('calendar')" id="tab-btn-calendar" class="shrink-0 px-4 sm:px-6 py-4 font-semibold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-emerald-700 border-b-2 border-emerald-700 bg-white cursor-pointer">
+        <div class="tabs-scroll flex border-b border-slate-200 print:hidden overflow-x-auto bg-slate-50">
+            <button onclick="switchTab('calendar')" id="tab-btn-calendar" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-brand-600 border-b-2 border-brand-600 bg-white cursor-pointer">
                 <i data-lucide="clock" class="w-4 h-4"></i> Top Sheet View
             </button>
-            <button onclick="switchTab('tracker')" id="tab-btn-tracker" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+            <button onclick="switchTab('tracker')" id="tab-btn-tracker" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent">
                 <i data-lucide="clipboard-list" class="w-4 h-4"></i> Daily Tracker
             </button>
-            <button onclick="switchTab('details')" id="tab-btn-details" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+            <button onclick="switchTab('details')" id="tab-btn-details" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent">
                 <i data-lucide="calendar-days" class="w-4 h-4"></i> Details Action Plan
             </button>
-            <button onclick="switchTab('training')" id="tab-btn-training" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+            <button onclick="switchTab('training')" id="tab-btn-training" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent">
                 <i data-lucide="briefcase" class="w-4 h-4"></i> Training & Official Work
             </button>
-            <button onclick="switchTab('smart')" id="tab-btn-smart" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+            <button onclick="switchTab('smart')" id="tab-btn-smart" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent">
                 <i data-lucide="target" class="w-4 h-4"></i> SMART Goals
             </button>
-            <button onclick="switchTab('setup')" id="tab-btn-setup" class="shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent">
+            <button onclick="switchTab('setup')" id="tab-btn-setup" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent">
                 <i data-lucide="settings" class="w-4 h-4"></i> Rules & Logic
             </button>
         </div>
@@ -200,8 +300,8 @@
                         <p class="text-sm text-slate-500">Log activities, achievements, finance, and upcoming tasks.</p>
                     </div>
                     <div class="flex gap-3">
-                        <input type="date" id="trackerDateInput" onchange="loadTrackerForDate(this.value)" class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none text-slate-700 font-medium"/>
-                        <button onclick="window.print()" class="bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
+                        <input type="date" id="trackerDateInput" onchange="loadTrackerForDate(this.value)" class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-brand-500 outline-none text-slate-700 font-medium"/>
+                        <button onclick="window.print()" class="bg-brand-600 text-white px-4 py-2 rounded-lg hover:bg-brand-700 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
                             <i data-lucide="printer" class="w-4 h-4"></i> Print Tracker
                         </button>
                     </div>
@@ -216,9 +316,9 @@
                 <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden mb-4">
                     <div class="bg-slate-50 p-3 border-b border-slate-200 flex justify-between items-center print:border-black">
                         <h3 class="font-bold text-slate-800 flex items-center gap-2 text-sm">
-                            <i data-lucide="map" class="w-4 h-4 text-emerald-700 print:hidden"></i> <span id="planFieldWorkTitle">Action Plan</span>
+                            <i data-lucide="map" class="w-4 h-4 text-brand-600 print:hidden"></i> <span id="planFieldWorkTitle">Action Plan</span>
                         </h3>
-                        <button onclick="addManualPlan()" class="text-xs text-emerald-700 font-semibold hover:text-emerald-900 flex items-center gap-1 print:hidden">
+                        <button onclick="addManualPlan()" class="text-xs text-brand-600 font-semibold hover:text-brand-800 flex items-center gap-1 print:hidden">
                             <i data-lucide="plus" class="w-3 h-3"></i> Add Manual Plan
                         </button>
                     </div>
@@ -288,7 +388,7 @@
                     <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden print:border-black">
                         <div class="bg-slate-50 p-3 border-b border-slate-200 print:border-black">
                             <h3 class="font-bold text-slate-800 flex items-center gap-2 text-sm">
-                                <i data-lucide="banknote" class="w-4 h-4 text-emerald-700 print:hidden"></i> Finance Summary
+                                <i data-lucide="banknote" class="w-4 h-4 text-brand-600 print:hidden"></i> Finance Summary
                             </h3>
                         </div>
                         <div class="p-2 overflow-x-auto">
@@ -306,7 +406,7 @@
                                 <tfoot>
                                     <tr class="font-bold text-slate-800 bg-slate-50 print:bg-transparent border-t border-slate-200 print:border-black">
                                         <td colspan="3" class="p-1.5 text-right">Total:</td>
-                                        <td class="p-1.5 text-right text-emerald-700">৳<span id="financeGrandTotal">0</span></td>
+                                        <td class="p-1.5 text-right text-brand-600">৳<span id="financeGrandTotal">0</span></td>
                                         <td class="print:hidden"></td>
                                     </tr>
                                 </tfoot>
@@ -346,7 +446,7 @@
                         <h2 class="text-xl font-bold text-slate-800">Rules & Logic Customization</h2>
                         <p class="text-sm text-slate-500">Manage credentials, weekly rotation, and activity locations.</p>
                     </div>
-                    <button onclick="saveAndRegenerate()" class="bg-emerald-700 text-white px-5 py-2 rounded-lg hover:bg-emerald-800 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
+                    <button onclick="saveAndRegenerate()" class="bg-brand-600 text-white px-5 py-2 rounded-lg hover:bg-brand-700 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
                         <i data-lucide="save" class="w-4 h-4"></i> Save & Regenerate
                     </button>
                 </div>
@@ -356,7 +456,7 @@
                         <!-- Credentials -->
                         <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                             <h3 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
-                                <i data-lucide="user" class="w-4 h-4 text-emerald-700"></i> Staff Details
+                                <i data-lucide="user" class="w-4 h-4 text-brand-600"></i> Staff Details
                             </h3>
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
@@ -381,7 +481,7 @@
                         <!-- Google Tasks Sync Configuration -->
                         <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                             <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
-                                <i data-lucide="list-checks" class="w-4 h-4 text-emerald-700"></i> Google Tasks Sync
+                                <i data-lucide="list-checks" class="w-4 h-4 text-brand-600"></i> Google Tasks Sync
                             </h3>
                             <p class="text-xs text-slate-500 mb-3">Links the <strong>Details Action Plan</strong> tab to Google Tasks. Requires a Google Cloud OAuth Client ID (see instructions on the Details Action Plan tab). Paste it here once.</p>
                             <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Google OAuth Client ID</label>
@@ -391,7 +491,7 @@
                         <!-- Activity Locations Configuration -->
                         <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                             <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
-                                <i data-lucide="map-pin" class="w-4 h-4 text-emerald-700"></i> Activity Wise Places / VOs / Spots
+                                <i data-lucide="map-pin" class="w-4 h-4 text-brand-600"></i> Activity Wise Places / VOs / Spots
                             </h3>
                             <p class="text-xs text-slate-500 mb-4">Define comma-separated locations. The system will rotate through these locations automatically.</p>
                             <div id="locationLogicContainer" class="space-y-3 max-h-[400px] overflow-y-auto pr-2">
@@ -403,7 +503,7 @@
                     <!-- Weekly Schedule Logic Configuration -->
                     <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                         <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
-                            <i data-lucide="calendar" class="w-4 h-4 text-emerald-700"></i> Day-wise Default Schedule Logic
+                            <i data-lucide="calendar" class="w-4 h-4 text-brand-600"></i> Day-wise Default Schedule Logic
                         </h3>
                         <p class="text-xs text-slate-500 mb-4">Configure standard 1st half and 2nd half activities for each day of the week.</p>
                         <div class="overflow-x-auto">
@@ -435,7 +535,7 @@
                         <button onclick="connectGoogleTasks()" class="bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5">
                             <i data-lucide="link" class="w-3.5 h-3.5"></i> Connect
                         </button>
-                        <button onclick="syncDetailsActionPlanToGoogleTasks()" class="bg-emerald-700 text-white hover:bg-emerald-800 px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5">
+                        <button onclick="syncDetailsActionPlanToGoogleTasks()" class="bg-brand-600 text-white hover:bg-brand-700 px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5">
                             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sync to Google Tasks
                         </button>
                     </div>
@@ -483,7 +583,7 @@
 
                 <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                     <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-700"></i> Add Training / Official Work Override
+                        <i data-lucide="plus-circle" class="w-4 h-4 text-brand-600"></i> Add Training / Official Work Override
                     </h3>
                     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                         <div>
@@ -512,11 +612,11 @@
                         </div>
                         <div>
                             <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Attachment (Upload)</label>
-                            <input type="file" id="trainingFileInput" class="w-full border border-slate-300 rounded p-1.5 text-xs outline-none bg-slate-50 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-emerald-100 file:text-emerald-800" />
+                            <input type="file" id="trainingFileInput" class="w-full border border-slate-300 rounded p-1.5 text-xs outline-none bg-slate-50 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-brand-100 file:text-brand-700" />
                         </div>
                     </div>
                     <div class="flex justify-end">
-                        <button onclick="addNewTraining()" class="bg-emerald-700 text-white px-5 py-2 rounded font-medium hover:bg-emerald-800 text-xs shrink-0 cursor-pointer flex items-center gap-2">
+                        <button onclick="addNewTraining()" class="bg-brand-600 text-white px-5 py-2 rounded font-medium hover:bg-brand-700 text-xs shrink-0 cursor-pointer flex items-center gap-2">
                             <i data-lucide="plus" class="w-3 h-3"></i> Add Training / Official Work
                         </button>
                     </div>
@@ -715,7 +815,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                     
                     currentUser = auth.currentUser;
                     await loadDataFromCloud();
-                    document.getElementById('cloudStatus').innerHTML = `<i data-lucide="cloud-check" class="w-3 h-3 text-emerald-400"></i> Synced`;
+                    document.getElementById('cloudStatus').innerHTML = `<i data-lucide="cloud-check" class="w-3 h-3 text-brand-300"></i> Synced`;
                 } catch (error) {
                     console.error("Firebase Init Error:", error);
                     document.getElementById('cloudStatus').innerHTML = `<i data-lucide="cloud-off" class="w-3 h-3 text-rose-400"></i> Offline mode`;
@@ -724,7 +824,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 }
             } else {
                 console.log("No Firebase config found. Using local browser storage only.");
-                document.getElementById('cloudStatus').innerHTML = `<i data-lucide="hard-drive" class="w-3 h-3 text-emerald-200"></i> Saved on this device`;
+                document.getElementById('cloudStatus').innerHTML = `<i data-lucide="hard-drive" class="w-3 h-3 text-brand-200"></i> Saved on this device`;
             }
             
             // Initial renders
@@ -766,7 +866,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
 
             if (!currentUser || !db) {
                 const status = document.getElementById('cloudStatus');
-                if (status) status.innerHTML = `<i data-lucide="hard-drive" class="w-3 h-3 text-emerald-200"></i> Saved on this device`;
+                if (status) status.innerHTML = `<i data-lucide="hard-drive" class="w-3 h-3 text-brand-200"></i> Saved on this device`;
                 return;
             }
             const status = document.getElementById('cloudStatus');
@@ -780,7 +880,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                     
                     const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'appData', 'state');
                     await setDoc(docRef, { data: JSON.stringify(dataToSave) });
-                    status.innerHTML = `<i data-lucide="cloud-check" class="w-3 h-3 text-emerald-400"></i> Synced`;
+                    status.innerHTML = `<i data-lucide="cloud-check" class="w-3 h-3 text-brand-300"></i> Synced`;
                 } catch (error) {
                     console.error("Error saving data:", error);
                     status.innerHTML = `<i data-lucide="alert-circle" class="w-3 h-3 text-rose-400"></i> Save Error`;
@@ -810,11 +910,11 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
             document.getElementById(`tab-content-${tabId}`).classList.remove('hidden');
 
             document.querySelectorAll('[id^="tab-btn-"]').forEach(btn => {
-                btn.className = "shrink-0 px-4 sm:px-6 py-4 font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-slate-500 hover:bg-slate-100 hover:text-slate-700 cursor-pointer border-b-2 border-transparent";
+                btn.className = "shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent";
             });
             const activeBtn = document.getElementById(`tab-btn-${tabId}`);
             if(activeBtn) {
-                activeBtn.className = "shrink-0 px-4 sm:px-6 py-4 font-semibold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-emerald-700 border-b-2 border-emerald-700 bg-white cursor-pointer";
+                activeBtn.className = "shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-brand-600 border-b-2 border-brand-600 bg-white cursor-pointer";
             }
         };
 
@@ -942,7 +1042,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 };
                 
                 const tr = document.createElement('tr');
-                tr.className = `text-center transition-colors ${day.isTraining ? 'bg-amber-50/80 font-semibold text-amber-900' : 'hover:bg-emerald-50'}`;
+                tr.className = `text-center transition-colors ${day.isTraining ? 'bg-amber-50/80 font-semibold text-amber-900' : 'hover:bg-brand-50'}`;
                 tr.innerHTML = `
                     <td class="border border-black px-1 py-0 whitespace-nowrap bg-slate-50/50">${formatPrintDate(day.date)}</td>
                     <td class="border border-black p-0"><input value="${day.location1 || ''}" class="w-full text-center outline-none bg-transparent py-1" readonly /></td>
@@ -967,9 +1067,9 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 const topics = window.getIssueTopics(activityName, day.dateStr);
                 if (topics) {
                     blocks += `
-                        <div class="mt-1 bg-emerald-50 border border-emerald-100 rounded p-1.5">
-                            <div class="text-[9px] font-bold text-emerald-800 uppercase tracking-wide">${topics.label}</div>
-                            ${topics.items.map(it => `<div class="text-[10px] text-emerald-900 leading-snug">• ${it}</div>`).join('')}
+                        <div class="mt-1 bg-brand-50 border border-brand-100 rounded p-1.5">
+                            <div class="text-[9px] font-bold text-brand-700 uppercase tracking-wide">${topics.label}</div>
+                            ${topics.items.map(it => `<div class="text-[10px] text-brand-800 leading-snug">• ${it}</div>`).join('')}
                         </div>`;
                 }
                 // Training / Official Work description & attachment, shown against the affected half(s).
@@ -1423,7 +1523,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                         const monthlyPct = Math.min(100, Math.round((monthlyAchieved / monthlyTarget) * 100));
 
                         subtaskCards += `
-                            <div class="border border-slate-200 rounded-lg p-3 ${isComplete ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50'}">
+                            <div class="border border-slate-200 rounded-lg p-3 ${isComplete ? 'bg-brand-50 border-brand-200' : 'bg-slate-50'}">
                                 <p class="text-xs text-slate-800 leading-snug mb-2">${st.text}</p>
 
                                 <div class="flex items-center justify-between text-[9px] font-semibold text-slate-500 mb-0.5">
@@ -1439,15 +1539,15 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                                     <span>${rec.achieved} / ${rec.target} ${isComplete ? '✅ Completed' : ''}</span>
                                 </div>
                                 <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
-                                    <div class="h-2 rounded-full ${isComplete ? 'bg-emerald-600' : 'bg-emerald-400'}" style="width:${pct}%"></div>
+                                    <div class="h-2 rounded-full ${isComplete ? 'bg-brand-500' : 'bg-brand-300'}" style="width:${pct}%"></div>
                                 </div>
                                 ${cyclesInfo}
                                 <div class="flex gap-2 mt-2">
                                     ${isComplete ? `
-                                        <button onclick="resetSmartGoalCycle('${st.id}')" class="flex-1 bg-emerald-700 text-white text-[10px] font-semibold py-1.5 rounded hover:bg-emerald-800">Set New Target & Start Next Cycle</button>
+                                        <button onclick="resetSmartGoalCycle('${st.id}')" class="flex-1 bg-brand-600 text-white text-[10px] font-semibold py-1.5 rounded hover:bg-brand-700">Set New Target & Start Next Cycle</button>
                                     ` : `
                                         <input type="number" min="0" id="smartQtyInput-${st.id}" placeholder="Qty achieved" class="w-24 border border-slate-300 rounded px-2 py-1 text-[10px] outline-none" />
-                                        <button onclick="addSmartProgress('${st.id}')" class="flex-1 bg-emerald-700 text-white text-[10px] font-semibold py-1.5 rounded hover:bg-emerald-800">Log Progress</button>
+                                        <button onclick="addSmartProgress('${st.id}')" class="flex-1 bg-brand-600 text-white text-[10px] font-semibold py-1.5 rounded hover:bg-brand-700">Log Progress</button>
                                         <button onclick="editSmartTarget('${st.id}')" class="text-[10px] text-slate-500 hover:text-slate-700 px-2" title="Edit target">✎</button>
                                     `}
                                 </div>
@@ -1456,8 +1556,8 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                         // No numeric target -> simple checklist style item
                         const done = !!rec.doneFlag;
                         subtaskCards += `
-                            <div class="border border-slate-200 rounded-lg p-3 flex items-start gap-2 ${done ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50'}">
-                                <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleSmartChecklist('${st.id}', this.checked)" class="w-4 h-4 mt-0.5 text-emerald-600 rounded cursor-pointer shrink-0" />
+                            <div class="border border-slate-200 rounded-lg p-3 flex items-start gap-2 ${done ? 'bg-brand-50 border-brand-200' : 'bg-slate-50'}">
+                                <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleSmartChecklist('${st.id}', this.checked)" class="w-4 h-4 mt-0.5 text-brand-500 rounded cursor-pointer shrink-0" />
                                 <p class="text-xs text-slate-800 leading-snug ${done ? 'line-through text-slate-400' : ''}">${st.text}</p>
                             </div>`;
                     }
@@ -1467,7 +1567,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                     <div class="bg-slate-50 p-4 border-b border-slate-200">
                         <div class="flex justify-between items-start gap-3">
                             <div>
-                                <span class="inline-block bg-teal-100 text-teal-800 text-[10px] font-bold px-2 py-0.5 rounded mb-1">${obj.type}</span>
+                                <span class="inline-block bg-brand-100 text-brand-900 text-[10px] font-bold px-2 py-0.5 rounded mb-1">${obj.type}</span>
                                 <p class="text-sm font-semibold text-slate-800 leading-snug">${obj.objective}</p>
                                 <p class="text-[10px] text-slate-500 mt-1">Weightage: ${obj.weight}% &nbsp;|&nbsp; ${obj.start} to ${obj.end}</p>
                             </div>
@@ -1618,7 +1718,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                             <textarea oninput="updateFieldWork('${planId}', 'feedback', this.value)" class="w-full h-12 border border-slate-200 rounded p-1 outline-none resize-none"></textarea>
                         </td>
                         <td class="p-1.5 border-b border-slate-100 align-top text-center print:hidden">
-                            <input type="checkbox" ${fwData.isAchiev ? 'checked' : ''} onchange="updateFieldWork('${planId}', 'isAchiev', this.checked)" class="w-4 h-4 text-emerald-600 rounded mt-2 cursor-pointer" />
+                            <input type="checkbox" ${fwData.isAchiev ? 'checked' : ''} onchange="updateFieldWork('${planId}', 'isAchiev', this.checked)" class="w-4 h-4 text-brand-500 rounded mt-2 cursor-pointer" />
                         </td>
                     `;
                     const textareas = tr.querySelectorAll('textarea');
@@ -1725,7 +1825,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                     div.className = "flex flex-col gap-1";
                     div.innerHTML = `
                         <label class="text-xs font-bold text-slate-700">${activity}</label>
-                        <input type="text" value="${locs.join(', ')}" onchange="updateLocationLogic('${activity}', this.value)" class="w-full border border-slate-300 rounded p-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g. Area 1, Area 2"/>
+                        <input type="text" value="${locs.join(', ')}" onchange="updateLocationLogic('${activity}', this.value)" class="w-full border border-slate-300 rounded p-2 text-sm outline-none focus:ring-2 focus:ring-brand-500" placeholder="e.g. Area 1, Area 2"/>
                     `;
                     locContainer.appendChild(div);
                 });
