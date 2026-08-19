@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>BRAC Action Plan & Web Portal</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -38,6 +38,8 @@
     </script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS: parses uploaded .xlsx/.xls files so dated topics and SMART goal targets can be auto-extracted -->
+    <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- Google API Client & Identity Services (for optional Google Tasks sync) -->
     <script src="https://apis.google.com/js/api.js" async defer></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -171,9 +173,14 @@
         ::-webkit-scrollbar-track { background: #f1f5f9; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Respect the home-indicator safe area on modern phones for the fixed bottom nav */
+        nav.fixed.bottom-0 {
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
     </style>
 </head>
-<body class="min-h-screen bg-gradient-to-b from-brand-50/60 via-slate-100 to-slate-100 text-slate-900 p-2 sm:p-6">
+<body class="min-h-screen bg-gradient-to-b from-brand-50/60 via-slate-100 to-slate-100 text-slate-900 p-2 sm:p-6 pb-2 sm:pb-6">
 
     <div id="loadingOverlay" class="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center hidden">
         <i data-lucide="loader-2" class="w-10 h-10 text-brand-500 animate-spin mb-4"></i>
@@ -216,8 +223,8 @@
             </div>
         </div>
 
-        <!-- Navigation Tabs -->
-        <div class="tabs-scroll flex border-b border-slate-200 print:hidden overflow-x-auto bg-slate-50">
+        <!-- Navigation Tabs (desktop/tablet) -->
+        <div class="tabs-scroll hidden sm:flex border-b border-slate-200 print:hidden overflow-x-auto bg-slate-50">
             <button onclick="switchTab('calendar')" id="tab-btn-calendar" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-brand-600 border-b-2 border-brand-600 bg-white cursor-pointer">
                 <i data-lucide="clock" class="w-4 h-4"></i> Top Sheet View
             </button>
@@ -238,7 +245,35 @@
             </button>
         </div>
 
-        <div class="p-4 sm:p-8 print:p-0">
+        <!-- Mobile bottom navigation (thumb-reachable, app-like) -->
+        <nav class="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-6px_16px_-6px_rgba(15,23,42,0.12)] flex print:hidden">
+            <button onclick="switchTab('calendar')" id="tab-btn-mobile-calendar" class="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-brand-600 cursor-pointer transition-colors">
+                <i data-lucide="clock" class="w-5 h-5"></i>
+                <span class="text-[9px] font-semibold leading-none">Plan</span>
+            </button>
+            <button onclick="switchTab('tracker')" id="tab-btn-mobile-tracker" class="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-slate-400 cursor-pointer transition-colors">
+                <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+                <span class="text-[9px] font-semibold leading-none">Tracker</span>
+            </button>
+            <button onclick="switchTab('details')" id="tab-btn-mobile-details" class="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-slate-400 cursor-pointer transition-colors">
+                <i data-lucide="calendar-days" class="w-5 h-5"></i>
+                <span class="text-[9px] font-semibold leading-none">Details</span>
+            </button>
+            <button onclick="switchTab('training')" id="tab-btn-mobile-training" class="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-slate-400 cursor-pointer transition-colors">
+                <i data-lucide="briefcase" class="w-5 h-5"></i>
+                <span class="text-[9px] font-semibold leading-none">Training</span>
+            </button>
+            <button onclick="switchTab('smart')" id="tab-btn-mobile-smart" class="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-slate-400 cursor-pointer transition-colors">
+                <i data-lucide="target" class="w-5 h-5"></i>
+                <span class="text-[9px] font-semibold leading-none">Goals</span>
+            </button>
+            <button onclick="switchTab('setup')" id="tab-btn-mobile-setup" class="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-slate-400 cursor-pointer transition-colors">
+                <i data-lucide="settings" class="w-5 h-5"></i>
+                <span class="text-[9px] font-semibold leading-none">Setup</span>
+            </button>
+        </nav>
+
+        <div class="p-4 sm:p-8 print:p-0 pb-24 sm:pb-8">
             <div id="tab-content-calendar" class="tab-content space-y-4 max-w-5xl mx-auto text-black print:p-0 print:w-full">
                 <div class="text-center mb-2 leading-tight">
                     <h1 class="text-xl font-normal text-black tracking-wide">BRAC</h1>
@@ -451,6 +486,44 @@
                     </button>
                 </div>
                 
+                <!-- Component-Wise Activity Management -->
+                <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                    <h3 class="text-sm font-bold text-slate-800 mb-1 flex items-center gap-2">
+                        <i data-lucide="layout-grid" class="w-4 h-4 text-brand-600"></i> Component-Wise Activity Management
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Add activities under each fixed component. Attach reference files, and add dated "Meeting Topics & Issues" text notes - these show as text on the matching date(s) in the Details Action Plan, the same way the built-in VDO/Group Visit topics do.</p>
+
+                    <div id="componentTabsBar" class="flex flex-wrap gap-1.5 mb-4 border-b border-slate-200 pb-3">
+                        <button type="button" onclick="switchComponentTab('AFS')" id="compTabBtn-AFS" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer">AFS</button>
+                        <button type="button" onclick="switchComponentTab('UPG')" id="compTabBtn-UPG" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer">UPG</button>
+                        <button type="button" onclick="switchComponentTab('Education')" id="compTabBtn-Education" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer">Education</button>
+                        <button type="button" onclick="switchComponentTab('Health')" id="compTabBtn-Health" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer">Health</button>
+                        <button type="button" onclick="switchComponentTab('SDP')" id="compTabBtn-SDP" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer">SDP</button>
+                        <button type="button" onclick="switchComponentTab('WASH')" id="compTabBtn-WASH" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer">WASH</button>
+                        <button type="button" onclick="switchComponentTab('GE&WE')" id="compTabBtn-GEWE" class="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer">GE&amp;WE</button>
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 flex flex-col sm:flex-row gap-2 sm:items-end">
+                        <div class="flex-1">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Activity Name</label>
+                            <input type="text" id="newActivityNameInput" list="existingActivityNamesList" placeholder="e.g. Courtyard Session" class="w-full border border-slate-300 rounded p-2 text-sm outline-none bg-white"/>
+                            <datalist id="existingActivityNamesList"></datalist>
+                            <p class="text-[10px] text-slate-400 mt-0.5">Start typing to see existing activities - picking one adds your file/topic to it instead of creating a duplicate.</p>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Reference File (optional)</label>
+                            <input type="file" id="newActivityFileInput" multiple accept=".pdf,.xlsx,.xls,.doc,.docx" class="w-full border border-slate-300 rounded p-1.5 text-xs outline-none bg-white file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-brand-100 file:text-brand-700"/>
+                        </div>
+                        <button type="button" onclick="addComponentActivity()" class="bg-brand-600 text-white px-4 py-2 rounded text-xs font-medium hover:bg-brand-700 shrink-0 cursor-pointer flex items-center gap-1.5 justify-center">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Activity
+                        </button>
+                    </div>
+
+                    <div id="componentActivityListContainer" class="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                        <!-- Populated dynamically -->
+                    </div>
+                </section>
+
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div class="space-y-6">
                         <!-- Credentials -->
@@ -553,6 +626,25 @@
                     </ol>
                 </details>
 
+                <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
+                    <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="showLegacyTopicsToggle" onchange="toggleShowLegacyTopics(this.checked)" class="w-3.5 h-3.5"/>
+                        Show built-in default topics (VDO/Group/Home Visit library)
+                    </label>
+                    <div class="flex items-center gap-3 sm:ml-auto flex-wrap">
+                        <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="notifyEnabledToggle" onchange="toggleActivityNotifications(this.checked)" class="w-3.5 h-3.5"/>
+                            <i data-lucide="bell" class="w-3.5 h-3.5 text-brand-600"></i> Notify me before each activity
+                        </label>
+                        <div class="flex items-center gap-1.5 text-xs text-slate-600">
+                            <span>Remind</span>
+                            <input type="number" id="notifyLeadMinutesInput" min="1" max="180" value="15" onchange="updateNotifyLeadMinutes(this.value)" class="w-14 border border-slate-300 rounded px-1.5 py-1 text-xs outline-none"/>
+                            <span>min before start</span>
+                        </div>
+                        <span id="notifyPermissionStatus" class="text-[10px] text-slate-400"></span>
+                    </div>
+                </div>
+
                 <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                     <div class="p-4 bg-slate-50 border-b border-slate-200 font-bold text-sm text-slate-700">Monthly Detailed Breakdown</div>
                     <div class="overflow-x-auto p-4">
@@ -651,6 +743,18 @@
                         <p class="text-sm text-slate-500">Annual Objective Setting broken into individual SMART action plans. Log progress as you complete work — targets deduct automatically and can be reset for a new cycle once completed.</p>
                     </div>
                 </div>
+                <!-- Yearly Goal Document Upload -->
+                <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                    <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
+                        <i data-lucide="file-up" class="w-4 h-4 text-brand-600"></i> Yearly Goal Document
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Upload the annual SMART goals reference document. For <strong>.xlsx/.xls</strong> files with an "id"+"target" or "subtask text"+"target" column, matching targets are updated automatically; PDF/Word files are stored for reference and targets can be edited manually with the ✎ button below.</p>
+                    <input type="file" id="yearlyGoalDocInput" accept=".pdf,.xlsx,.xls,.doc,.docx" onchange="uploadYearlyGoalDocument(this.files)" class="text-xs border border-slate-300 rounded p-1.5 bg-slate-50 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-brand-100 file:text-brand-700"/>
+                    <div id="yearlyGoalDocPreview" class="mt-3">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+
                 <div id="smartGoalsContainer" class="space-y-6">
                     <!-- Populated dynamically -->
                 </div>
@@ -678,13 +782,13 @@
             staffName: 'Alamin Howlader',
             designation: 'Program Organizer',
             scheduleLogic: {
-                0: { firstHalf: "School Visit", secondHalf: "Shopnosarothi Meeting" }, 
-                1: { firstHalf: "Group Visit", secondHalf: "VDO Meeting" },          
-                2: { firstHalf: "Group Visit", secondHalf: "Home Visit" },           
-                3: { firstHalf: "SK Follow-up", secondHalf: "VDO Meeting" },         
-                4: { firstHalf: "Home Visit", secondHalf: "Home Visit" },            
-                5: { firstHalf: "Friday", secondHalf: "Friday" },                    
-                6: { firstHalf: "Saturday", secondHalf: "Saturday" }                 
+                0: { firstHalf: ["School Visit"], secondHalf: ["Shopnosarothi Meeting"] },
+                1: { firstHalf: ["Group Visit"], secondHalf: ["VDO Meeting"] },
+                2: { firstHalf: ["Group Visit"], secondHalf: ["Home Visit"] },
+                3: { firstHalf: ["SK Follow-up"], secondHalf: ["VDO Meeting"] },
+                4: { firstHalf: ["Home Visit"], secondHalf: ["Home Visit"] },
+                5: { firstHalf: ["Friday"], secondHalf: ["Friday"] },
+                6: { firstHalf: ["Saturday"], secondHalf: ["Saturday"] }
             },
             locationsLogic: {
                 "School Visit": ["Katianangla"],
@@ -696,6 +800,19 @@
                 "Operational Meeting": ["Office"],
                 "Training & Official Work": ["Head Office"]
             },
+            // Component-Wise Activity Management (Rules & Logic tab).
+            // Shape: { AFS: [{ id, name, files: [{name,type,dataUrl}] }], UPG: [...], ... }
+            componentActivities: {
+                "AFS": [], "UPG": [], "Education": [], "Health": [], "SDP": [], "WASH": [], "GE&WE": []
+            },
+            // Yearly Goal reference document uploaded on the SMART Goals tab.
+            yearlyGoalDocument: null, // { name, type, size, dataUrl, uploadedOn }
+            // Shows/hides the app's built-in default topic library (VDO/Group/Home Visit) on
+            // the Details Action Plan - off by default so it doesn't clutter the view once you
+            // have your own Component-Wise activity topics uploaded.
+            showLegacyTopics: false,
+            // Daily activity notification settings (Details Action Plan reminders).
+            notifySettings: { enabled: false, leadMinutes: 15 },
             customTrainings: [], // Stores { id, date, half, activity, spot, title, description, attachment }
             customTodos: [],
             dailyReports: {}, // Stores tracker data keyed by date
@@ -704,6 +821,270 @@
             googleTasksClientId: '', // User-supplied OAuth 2.0 Web Client ID from Google Cloud Console
             googleTasksListId: null, // Google Tasks tasklist id used for "BRAC Details Action Plan"
             googleTasksSyncMap: {} // Maps "dateStr_half" -> Google Task id, so re-sync updates instead of duplicating
+        };
+
+        const FIXED_COMPONENTS = ['AFS', 'UPG', 'Education', 'Health', 'SDP', 'WASH', 'GE&WE'];
+        window.activeComponent = 'AFS';
+
+        // Normalizes/backfills state after loading from localStorage or cloud, so older
+        // saved data (single-string schedule activities, missing new fields) keeps working.
+        window.toArr = function(v) {
+            return Array.isArray(v) ? v : (v !== undefined && v !== null && v !== '' ? [v] : []);
+        };
+        window.normalizeState = function() {
+            if (!window.state.componentActivities) window.state.componentActivities = {};
+            FIXED_COMPONENTS.forEach(c => {
+                if (!Array.isArray(window.state.componentActivities[c])) window.state.componentActivities[c] = [];
+                window.state.componentActivities[c].forEach(act => {
+                    if (!Array.isArray(act.files)) act.files = [];
+                    if (!Array.isArray(act.topics)) act.topics = []; // {id, start, end, text} date-ranged Meeting Topics & Issues notes
+                });
+            });
+            if (window.state.yearlyGoalDocument === undefined) window.state.yearlyGoalDocument = null;
+            if (window.state.showLegacyTopics === undefined) window.state.showLegacyTopics = false;
+            if (!window.state.notifySettings) window.state.notifySettings = { enabled: false, leadMinutes: 15 };
+            if (window.state.notifySettings.leadMinutes === undefined) window.state.notifySettings.leadMinutes = 15;
+            Object.keys(window.state.scheduleLogic || {}).forEach(idx => {
+                const logic = window.state.scheduleLogic[idx];
+                logic.firstHalf = window.toArr(logic.firstHalf);
+                logic.secondHalf = window.toArr(logic.secondHalf);
+            });
+            window.ensureLocationsForActivities();
+        };
+        // Every activity created under a component automatically gets a rotation-location
+        // slot in "Activity Wise Places / VOs / Spots" so it can be assigned locations.
+        window.getAllComponentActivityNames = function() {
+            const names = [];
+            Object.values(window.state.componentActivities || {}).forEach(list => {
+                (list || []).forEach(act => { if (act.name && !names.includes(act.name)) names.push(act.name); });
+            });
+            return names;
+        };
+        window.ensureLocationsForActivities = function() {
+            window.getAllComponentActivityNames().forEach(name => {
+                if (!window.state.locationsLogic[name]) window.state.locationsLogic[name] = [];
+            });
+        };
+        // Union of legacy default activities (already keyed in locationsLogic) and all
+        // component-created activities - the option set for the day-wise multi-selects.
+        window.getAllActivityNames = function() {
+            const names = Object.keys(window.state.locationsLogic || {}).slice();
+            window.getAllComponentActivityNames().forEach(n => { if (!names.includes(n)) names.push(n); });
+            return names;
+        };
+        window.getComponentActivityFiles = function(activityName) {
+            if (!activityName) return [];
+            for (const comp of Object.keys(window.state.componentActivities || {})) {
+                const act = (window.state.componentActivities[comp] || []).find(a => a.name === activityName);
+                if (act) return act.files || [];
+            }
+            return [];
+        };
+        // Text "Meeting Topics & Issues" notes for an activity, filtered to the given date.
+        // A topic with no start/end applies to every occurrence; a dated topic only shows
+        // when dateStr falls within its [start, end] range - same pattern as the built-in
+        // VDO/Group Visit/Home Visit topic tables.
+        window.getComponentActivityTopics = function(activityName, dateStr) {
+            if (!activityName) return [];
+            for (const comp of Object.keys(window.state.componentActivities || {})) {
+                const act = (window.state.componentActivities[comp] || []).find(a => a.name === activityName);
+                if (act) {
+                    return (act.topics || []).filter(t => {
+                        if (!t.start && !t.end) return true;
+                        if (t.start && dateStr < t.start) return false;
+                        if (t.end && dateStr > t.end) return false;
+                        return true;
+                    });
+                }
+            }
+            return [];
+        };
+
+        // ==== Spreadsheet parsing helpers (SheetJS) - used to auto-extract dated topics from
+        // uploaded "Meeting Topics & Issues" .xlsx/.xls files and to auto-fill SMART goal
+        // targets from an uploaded Yearly Goal spreadsheet. Only .xlsx/.xls are parsed
+        // automatically; PDF and Word attachments still open via their download link and their
+        // topics/targets need to be added manually.
+        window.dataUrlToUint8Array = function(dataUrl) {
+            const base64 = dataUrl.split(',')[1] || '';
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return bytes;
+        };
+
+        // Converts Bengali digits (০-৯) to Latin digits so date strings like "০৮.০৩.২০২৬" can be parsed.
+        window.bnToEnDigits = function(v) {
+            const bn = '০১২৩৪৫৬৭৮৯';
+            return String(v).replace(/[০-৯]/g, d => String(bn.indexOf(d)));
+        };
+
+        // Turns an Excel serial date number, or a date-ish string (Bengali or Latin digits,
+        // 'DD.MM.YYYY' / 'DD-MM-YYYY' / 'DD/MM/YYYY' / 'YYYY-MM-DD' etc.), into 'YYYY-MM-DD'.
+        window.normalizeDateCell = function(v) {
+            if (v === undefined || v === null || v === '') return '';
+            if (typeof v === 'number' && window.XLSX && XLSX.SSF) {
+                const d = XLSX.SSF.parse_date_code(v);
+                if (d) return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+                return '';
+            }
+            const s = window.bnToEnDigits(String(v).trim());
+            if (!s) return '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; // already YYYY-MM-DD
+            let m = s.match(/^(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{4})$/); // DD.MM.YYYY / DD-MM-YYYY / DD/MM/YYYY
+            if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+            m = s.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/); // YYYY.MM.DD
+            if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+            const d = new Date(s);
+            if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+            return '';
+        };
+
+        // Reads the first sheet of a workbook and detects Start/End (or single Date) and
+        // Topic/Issue columns by header text. Handles multi-row / merged headers (e.g. a
+        // "পাক্ষিক সময়কাল" header spanning "হইতে"/"পর্যন্ত" sub-columns in the row below) by
+        // combining text from the first few rows per column before matching keywords.
+        window.parseTopicsFromWorkbook = function(workbook) {
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            if (!sheet) return [];
+            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            if (!rows.length) return [];
+
+            const RX = {
+                start: /(start|শুরু|হইতে|from)/,
+                end: /(end date|শেষ|পর্যন্ত|\bend\b|\bto\b)/,
+                date: /(date|তারিখ)/,
+                topic: /(topic|issue|বিষয়|আলোচ্য|আলোচনা)/
+            };
+
+            const maxCols = Math.max(0, ...rows.map(r => r.length));
+            const maxHeaderScan = Math.min(4, rows.length);
+            const colHeaderText = new Array(maxCols).fill('');
+            let headerRowsCount = 0;
+            for (let rIdx = 0; rIdx < maxHeaderScan; rIdx++) {
+                const row = rows[rIdx] || [];
+                let rowHasKeyword = false;
+                for (let c = 0; c < maxCols; c++) {
+                    const cell = String(row[c] !== undefined ? row[c] : '').trim();
+                    if (!cell) continue;
+                    colHeaderText[c] = (colHeaderText[c] + ' ' + cell).trim();
+                    const lower = cell.toLowerCase();
+                    if (RX.start.test(lower) || RX.end.test(lower) || RX.date.test(lower) || RX.topic.test(lower)) rowHasKeyword = true;
+                }
+                if (rowHasKeyword) headerRowsCount = rIdx + 1;
+                else if (rIdx > 0) break; // stop scanning once a non-header row follows a header row
+            }
+            if (headerRowsCount === 0) headerRowsCount = 1; // fallback: assume a single header row
+
+            const headerLower = colHeaderText.map(h => h.toLowerCase());
+            let startIdx = headerLower.findIndex(h => RX.start.test(h));
+            let endIdx = headerLower.findIndex(h => RX.end.test(h));
+            let dateIdx = headerLower.findIndex((h, i) => RX.date.test(h) && i !== startIdx && i !== endIdx);
+            let topicIdx = headerLower.findIndex(h => RX.topic.test(h));
+            if (topicIdx === -1) topicIdx = maxCols - 1; // fallback: last column holds the text
+
+            const topics = [];
+            rows.slice(headerRowsCount).forEach(r => {
+                const text = String(r[topicIdx] !== undefined ? r[topicIdx] : '').trim();
+                if (!text) return;
+                let start = startIdx !== -1 ? window.normalizeDateCell(r[startIdx]) : '';
+                let end = endIdx !== -1 ? window.normalizeDateCell(r[endIdx]) : '';
+                if (!start && !end && dateIdx !== -1) {
+                    start = window.normalizeDateCell(r[dateIdx]);
+                    end = start;
+                }
+                topics.push({ id: Date.now() + Math.floor(Math.random() * 100000), start, end, text });
+            });
+            return topics;
+        };
+
+        // Reads a File object (from an <input type=file>) as an .xlsx/.xls workbook.
+        window.extractTopicsFromExcelFile = function(file) {
+            return new Promise((resolve, reject) => {
+                if (typeof XLSX === 'undefined') { resolve([]); return; }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        resolve(window.parseTopicsFromWorkbook(workbook));
+                    } catch (err) { reject(err); }
+                };
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        };
+
+        // Re-parses a file that's already stored in state (as a Base64 Data URL) - lets users
+        // (re-)extract topics from files without re-uploading, e.g. after a parsing fix. Any
+        // topics previously auto-extracted FROM THIS SAME FILE are replaced (not duplicated);
+        // manually-typed topic notes on the activity are left untouched.
+        window.extractTopicsFromStoredFile = function(comp, actId, fileIdx) {
+            const act = (window.state.componentActivities[comp] || []).find(a => a.id === actId);
+            if (!act) return;
+            const f = act.files[fileIdx];
+            if (!f) return;
+            if (typeof XLSX === 'undefined') { alert("Spreadsheet parser failed to load. Check your internet connection and reload the page."); return; }
+            try {
+                const bytes = window.dataUrlToUint8Array(f.dataUrl);
+                const workbook = XLSX.read(bytes, { type: 'array' });
+                const topics = window.parseTopicsFromWorkbook(workbook).map(t => ({ ...t, source: 'file', fileName: f.name }));
+                if (!topics.length) {
+                    alert(`No topic rows could be detected in "${f.name}". You can still add topics manually below.`);
+                    return;
+                }
+                if (!Array.isArray(act.topics)) act.topics = [];
+                // Drop any topics previously extracted from this same file, then add the fresh ones.
+                act.topics = act.topics.filter(t => !(t.source === 'file' && t.fileName === f.name)).concat(topics);
+                window.renderComponentActivities();
+                window.generateCalendar(); // refresh Details Action Plan so the new topics show immediately
+                window.scheduleSave();
+                const dated = topics.filter(t => t.start || t.end).length;
+                alert(`Extracted ${topics.length} topic entr${topics.length === 1 ? 'y' : 'ies'} from "${f.name}" (${dated} with dates detected).`);
+            } catch (err) {
+                console.error(err);
+                alert(`Could not read "${f.name}" as a spreadsheet. Only .xlsx/.xls files can be auto-extracted - PDF/Word topics need to be added manually.`);
+            }
+        };
+
+        // Detects "id"/"target" or "subtask text"/"target" columns in a Yearly Goal spreadsheet
+        // and updates the matching SMART Goal target(s). Returns the number of targets updated.
+        window.applyYearlyGoalTargetsFromWorkbook = function(workbook) {
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            if (!sheet) return 0;
+            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            if (!rows.length) return 0;
+            const header = (rows[0] || []).map(h => String(h).toLowerCase().trim());
+            const idIdx = header.findIndex(h => h === 'id' || h === 'sl' || h === 'code' || h.includes('subtask id'));
+            const targetIdx = header.findIndex(h => h.includes('target') || h.includes('লক্ষ্য') || h.includes('টার্গেট'));
+            const textIdx = header.findIndex(h => h.includes('subtask') || h.includes('objective') || h.includes('activity') || h.includes('বিবরণ') || h.includes('কার্যক্রম'));
+            if (targetIdx === -1) return 0;
+
+            const allSubtasks = [];
+            SMART_GOALS_DATA.forEach(obj => obj.subtasks.forEach(st => allSubtasks.push(st)));
+
+            let updated = 0;
+            rows.slice(1).forEach(r => {
+                const rawTarget = String(r[targetIdx] !== undefined ? r[targetIdx] : '').replace(/[^0-9.\-]/g, '');
+                const targetVal = Number(rawTarget);
+                if (!targetVal || targetVal <= 0) return;
+
+                let subtask = null;
+                if (idIdx !== -1) {
+                    const idVal = String(r[idIdx] !== undefined ? r[idIdx] : '').trim().toLowerCase();
+                    if (idVal) subtask = allSubtasks.find(st => st.id.toLowerCase() === idVal);
+                }
+                if (!subtask && textIdx !== -1) {
+                    const textVal = String(r[textIdx] !== undefined ? r[textIdx] : '').trim();
+                    if (textVal) subtask = allSubtasks.find(st => st.text.includes(textVal) || textVal.includes(st.text.slice(0, 15)));
+                }
+                if (subtask) {
+                    const rec = window.getSmartGoalRecord(subtask.id, subtask.target);
+                    rec.target = targetVal;
+                    updated++;
+                }
+            });
+            return updated;
         };
 
         const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -767,6 +1148,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 if (!raw) return false;
                 const loadedState = JSON.parse(raw);
                 window.state = { ...window.state, ...loadedState };
+                window.normalizeState();
 
                 document.getElementById('planMonthInput').value = window.state.planMonth;
                 document.getElementById('inputStaffName').value = window.state.staffName;
@@ -798,6 +1180,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
         async function initApp() {
             // Always load local data first so the form is populated immediately, offline-first.
             loadDataFromLocalStorage();
+            window.normalizeState();
 
             if (firebaseConfig) {
                 try {
@@ -830,6 +1213,9 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
             // Initial renders
             window.generateCalendar();
             window.renderSetupTab();
+            window.renderComponentActivities();
+            window.renderYearlyGoalDocument();
+            window.syncNotifyUIFromState();
             lucide.createIcons();
         }
 
@@ -842,6 +1228,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                     const loadedState = JSON.parse(docSnap.data().data);
                     // Merge loaded state with defaults to prevent breaking if schema changed
                     window.state = { ...window.state, ...loadedState };
+                    window.normalizeState();
                     
                     // Update UI inputs with loaded state
                     document.getElementById('planMonthInput').value = window.state.planMonth;
@@ -899,23 +1286,490 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
             window.scheduleSave();
         };
 
-        window.updateWeeklySchedule = function(dayIndex, half, val) {
-            window.state.scheduleLogic[dayIndex][half] = val;
+        // Multi-select toggle for the Day-wise Default Schedule Logic (1st/2nd Half activities
+        // can now hold more than one activity, populated dynamically from component activities).
+        window.toggleWeeklyScheduleActivity = function(dayIndex, half, activityName, checked) {
+            const list = window.state.scheduleLogic[dayIndex][half];
+            const i = list.indexOf(activityName);
+            if (checked && i === -1) list.push(activityName);
+            if (!checked && i !== -1) list.splice(i, 1);
+            const summaryEl = document.getElementById(`weeklySummary-${dayIndex}-${half}`);
+            if (summaryEl) summaryEl.textContent = list.length ? list.join(', ') : 'Select...';
             window.scheduleSave();
         };
 
-        
+        // ==== Component-Wise Activity Management (Rules & Logic tab) ====
+        window.switchComponentTab = function(comp) {
+            window.activeComponent = comp;
+            window.renderComponentActivities();
+        };
+
+        window.addComponentActivity = function() {
+            const nameInput = document.getElementById('newActivityNameInput');
+            const fileInput = document.getElementById('newActivityFileInput');
+            const name = nameInput.value.trim();
+            if (!name) {
+                alert("Please enter an activity name.");
+                return;
+            }
+            const files = fileInput.files;
+
+            // Prevent duplicate activity names across ALL components (names are shared globally
+            // in the day-wise multi-select and location list, so duplicates would collide there
+            // too). If a match already exists, tag/merge into it instead of creating a new one.
+            let existingComp = null, existingAct = null;
+            for (const c of Object.keys(window.state.componentActivities || {})) {
+                const found = (window.state.componentActivities[c] || []).find(a => a.name.trim().toLowerCase() === name.toLowerCase());
+                if (found) { existingComp = c; existingAct = found; break; }
+            }
+
+            const finalize = (fileObjs, extractedTopics) => {
+                if (existingAct) {
+                    // Tag the existing activity instead of creating a duplicate.
+                    existingAct.files = (existingAct.files || []).concat(fileObjs);
+                    existingAct.topics = (existingAct.topics || []).concat(extractedTopics || []);
+                    nameInput.value = '';
+                    fileInput.value = '';
+                    window.ensureLocationsForActivities();
+                    window.renderComponentActivities();
+                    window.renderSetupTab();
+                    window.generateCalendar(); // refresh Details Action Plan so new topics show immediately
+                    window.scheduleSave();
+                    alert(`"${name}" already exists under ${existingComp} - your file/topics were added to that activity instead of creating a duplicate.`);
+                    return;
+                }
+                const comp = window.activeComponent;
+                if (!window.state.componentActivities[comp]) window.state.componentActivities[comp] = [];
+                window.state.componentActivities[comp].push({ id: Date.now(), name, files: fileObjs, topics: extractedTopics || [] });
+                nameInput.value = '';
+                fileInput.value = '';
+                window.ensureLocationsForActivities();
+                window.renderComponentActivities();
+                window.renderSetupTab(); // refresh location list & weekly-schedule multi-select options
+                window.generateCalendar(); // refresh Details Action Plan so new topics show immediately
+                window.scheduleSave();
+                if (extractedTopics && extractedTopics.length) {
+                    alert(`Added "${name}" and auto-extracted ${extractedTopics.length} dated topic(s) from the uploaded spreadsheet.`);
+                }
+            };
+
+            if (files && files.length > 0) {
+                const rawFiles = Array.from(files);
+                const readers = rawFiles.map(f => new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve({ name: f.name, type: f.type, dataUrl: e.target.result });
+                    reader.onerror = () => resolve(null);
+                    reader.readAsDataURL(f);
+                }));
+                Promise.all(readers).then(async (results) => {
+                    const fileObjs = results.filter(Boolean);
+                    // Auto-extract dated topics from any .xlsx/.xls attachments.
+                    let extractedTopics = [];
+                    for (const f of rawFiles) {
+                        if (/\.(xlsx|xls)$/i.test(f.name)) {
+                            try {
+                                const topics = (await window.extractTopicsFromExcelFile(f)).map(t => ({ ...t, source: 'file', fileName: f.name }));
+                                extractedTopics = extractedTopics.concat(topics);
+                            } catch (err) {
+                                console.error("Topic extraction failed for", f.name, err);
+                            }
+                        }
+                    }
+                    finalize(fileObjs, extractedTopics);
+                });
+            } else {
+                finalize([], []);
+            }
+        };
+
+        window.renameComponentActivity = function(comp, id) {
+            const act = (window.state.componentActivities[comp] || []).find(a => a.id === id);
+            if (!act) return;
+            const newName = prompt("Rename activity:", act.name);
+            if (newName === null || !newName.trim()) return;
+            const trimmed = newName.trim();
+            const clash = Object.keys(window.state.componentActivities).some(c =>
+                (window.state.componentActivities[c] || []).some(a => a.id !== id && a.name.trim().toLowerCase() === trimmed.toLowerCase())
+            );
+            if (clash) {
+                alert(`An activity named "${trimmed}" already exists. Please choose a different name, or delete this one and tag the existing activity instead.`);
+                return;
+            }
+            act.name = trimmed;
+            window.ensureLocationsForActivities();
+            window.renderComponentActivities();
+            window.renderSetupTab();
+            window.generateCalendar();
+            window.scheduleSave();
+        };
+
+        window.deleteComponentActivity = function(comp, id) {
+            if (!confirm("Delete this activity? This will not remove it from days already scheduled.")) return;
+            window.state.componentActivities[comp] = (window.state.componentActivities[comp] || []).filter(a => a.id !== id);
+            window.renderComponentActivities();
+            window.renderSetupTab();
+            window.generateCalendar();
+            window.scheduleSave();
+        };
+
+        window.removeComponentActivityFile = function(comp, id, fileIdx) {
+            const act = (window.state.componentActivities[comp] || []).find(a => a.id === id);
+            if (!act || !act.files) return;
+            act.files.splice(fileIdx, 1);
+            window.renderComponentActivities();
+            window.scheduleSave();
+        };
+
+        // Date-specified "Meeting Topics & Issues" text notes for an activity. A topic with
+        // no start/end date shows every time the activity occurs; a dated one only shows on
+        // days that fall within its range (mirrors the built-in VDO/Group/Home Visit tables).
+        window.addActivityTopic = function(comp, id) {
+            const act = (window.state.componentActivities[comp] || []).find(a => a.id === id);
+            if (!act) return;
+            const startEl = document.getElementById(`topicStart-${id}`);
+            const endEl = document.getElementById(`topicEnd-${id}`);
+            const textEl = document.getElementById(`topicText-${id}`);
+            const text = textEl.value.trim();
+            if (!text) {
+                alert("Please enter the topic / issue text.");
+                return;
+            }
+            if (!Array.isArray(act.topics)) act.topics = [];
+            act.topics.push({ id: Date.now(), start: startEl.value || '', end: endEl.value || '', text, source: 'manual' });
+            startEl.value = ''; endEl.value = ''; textEl.value = '';
+            window.renderComponentActivities();
+            window.generateCalendar();
+            window.scheduleSave();
+        };
+
+        window.deleteActivityTopic = function(comp, id, topicId) {
+            const act = (window.state.componentActivities[comp] || []).find(a => a.id === id);
+            if (!act || !act.topics) return;
+            act.topics = act.topics.filter(t => t.id !== topicId);
+            window.renderComponentActivities();
+            window.generateCalendar(); // keep Details Action Plan in sync
+            window.scheduleSave();
+        };
+
+        // Lets the user manually correct/override the Start date, End date, or text of any
+        // topic note - whether it was typed in by hand or auto-extracted from a file. Fires on
+        // blur/change so typing/picking a date isn't interrupted by re-rendering.
+        window.updateActivityTopicField = function(comp, actId, topicId, field, value) {
+            const act = (window.state.componentActivities[comp] || []).find(a => a.id === actId);
+            if (!act) return;
+            const t = (act.topics || []).find(t => t.id === topicId);
+            if (!t) return;
+            t[field] = value;
+            window.renderComponentActivities();
+            window.generateCalendar(); // keep Details Action Plan in sync with the edited date/text
+            window.scheduleSave();
+        };
+
+        window.clearActivityTopicDates = function(comp, actId, topicId) {
+            const act = (window.state.componentActivities[comp] || []).find(a => a.id === actId);
+            if (!act) return;
+            const t = (act.topics || []).find(t => t.id === topicId);
+            if (!t) return;
+            t.start = ''; t.end = '';
+            window.renderComponentActivities();
+            window.generateCalendar();
+            window.scheduleSave();
+        };
+
+        window.renderComponentActivities = function() {
+            FIXED_COMPONENTS.forEach(c => {
+                const btnId = c === 'GE&WE' ? 'compTabBtn-GEWE' : `compTabBtn-${c}`;
+                const btn = document.getElementById(btnId);
+                if (!btn) return;
+                btn.className = c === window.activeComponent
+                    ? "px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer bg-brand-600 text-white"
+                    : "px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer bg-slate-100 text-slate-600 hover:bg-slate-200";
+            });
+
+            // Suggestion list so typing an existing activity name offers to tag it instead of
+            // creating a duplicate.
+            const datalist = document.getElementById('existingActivityNamesList');
+            if (datalist) {
+                datalist.innerHTML = window.getAllComponentActivityNames()
+                    .map(n => `<option value="${n.replace(/"/g, '&quot;')}"></option>`).join('');
+            }
+
+            const listContainer = document.getElementById('componentActivityListContainer');
+            if (!listContainer) return;
+            const list = window.state.componentActivities[window.activeComponent] || [];
+            if (list.length === 0) {
+                listContainer.innerHTML = `<p class="text-xs text-slate-400 italic">No activities added yet for ${window.activeComponent}.</p>`;
+            } else {
+                listContainer.innerHTML = list.map(act => `
+                    <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex-1 min-w-0">
+                                <div class="text-xs font-semibold text-slate-800">${act.name}</div>
+                                <div class="flex flex-wrap gap-1 mt-1.5">
+                                    ${(act.files || []).map((f, i) => `
+                                        <span class="inline-flex items-center gap-1 text-[10px] text-blue-700 bg-blue-50 border border-blue-100 rounded px-1.5 py-0.5">
+                                            <a href="${f.dataUrl}" download="${f.name}" class="inline-flex items-center gap-1 hover:text-blue-900" title="${f.name}">
+                                                <i data-lucide="paperclip" class="w-3 h-3"></i> ${f.name}
+                                            </a>
+                                            ${/\.(xlsx|xls)$/i.test(f.name) ? `<button onclick="extractTopicsFromStoredFile('${window.activeComponent}', ${act.id}, ${i})" class="text-brand-600 hover:text-brand-800 font-semibold ml-1" title="Extract dated topics from this file">Extract Topics</button>` : ''}
+                                            <button onclick="removeComponentActivityFile('${window.activeComponent}', ${act.id}, ${i})" class="text-blue-400 hover:text-rose-600 ml-0.5" title="Remove file">×</button>
+                                        </span>
+                                    `).join('') || '<span class="text-[10px] text-slate-300 italic">No files attached</span>'}
+                                </div>
+                            </div>
+                            <div class="flex gap-2 shrink-0 pt-0.5">
+                                <button onclick="renameComponentActivity('${window.activeComponent}', ${act.id})" class="text-slate-400 hover:text-brand-600 text-xs" title="Rename"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                                <button onclick="deleteComponentActivity('${window.activeComponent}', ${act.id})" class="text-rose-400 hover:text-rose-600 text-xs" title="Delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            </div>
+                        </div>
+
+                        <details class="mt-2" ${act.topics && act.topics.length ? 'open' : ''}>
+                            <summary class="cursor-pointer text-[10px] font-bold text-brand-700 uppercase tracking-wide select-none flex items-center gap-1">
+                                <i data-lucide="calendar-days" class="w-3 h-3"></i>
+                                Meeting Topics & Issues${act.topics && act.topics.length ? ` (${act.topics.length})` : ''}
+                            </summary>
+                            <div class="mt-2 space-y-2">
+                                ${(act.topics || []).map(t => `
+                                    <div class="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
+                                        <div class="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                                            <span class="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${(t.start || t.end) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'}">
+                                                <i data-lucide="${(t.start || t.end) ? 'calendar-check-2' : 'infinity'}" class="w-3 h-3"></i>
+                                                ${(t.start || t.end) ? 'Dated' : 'Always shown'}
+                                            </span>
+                                            ${t.source === 'file' ? `<span class="inline-flex items-center gap-1 text-[9px] text-slate-400 italic truncate max-w-[130px]" title="Auto-extracted from ${t.fileName || 'file'}"><i data-lucide="file-spreadsheet" class="w-3 h-3 shrink-0"></i>${t.fileName || 'file'}</span>` : ''}
+                                            <div class="ml-auto flex items-center gap-2">
+                                                ${(t.start || t.end) ? `<button onclick="clearActivityTopicDates('${window.activeComponent}', ${act.id}, ${t.id})" class="text-[9px] text-slate-400 hover:text-brand-600 underline" title="Make this always shown">Clear dates</button>` : ''}
+                                                <button onclick="deleteActivityTopic('${window.activeComponent}', ${act.id}, ${t.id})" class="text-slate-300 hover:text-rose-600 transition-colors" title="Remove topic"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                                            </div>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-1.5 mb-1.5">
+                                            <div>
+                                                <label class="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Start date</label>
+                                                <input type="date" value="${t.start || ''}" onchange="updateActivityTopicField('${window.activeComponent}', ${act.id}, ${t.id}, 'start', this.value)" class="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px] outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"/>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">End date</label>
+                                                <input type="date" value="${t.end || ''}" onchange="updateActivityTopicField('${window.activeComponent}', ${act.id}, ${t.id}, 'end', this.value)" class="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px] outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"/>
+                                            </div>
+                                        </div>
+                                        <textarea rows="2" onchange="updateActivityTopicField('${window.activeComponent}', ${act.id}, ${t.id}, 'text', this.value)" placeholder="Topic / issue text..." class="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px] outline-none resize-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400">${(t.text || '').replace(/</g, '&lt;')}</textarea>
+                                    </div>
+                                `).join('') || '<p class="text-[10px] text-slate-400 italic">No topic notes yet - add one below, or upload/extract an .xlsx file above so it shows on the matching dates in Details Action Plan.</p>'}
+
+                                <div class="bg-gradient-to-br from-brand-50 to-white border border-dashed border-brand-200 rounded-lg p-2.5 space-y-1.5">
+                                    <div class="text-[9px] font-bold text-brand-600 uppercase tracking-wide flex items-center gap-1"><i data-lucide="plus-circle" class="w-3 h-3"></i> Add Topic Note</div>
+                                    <div class="grid grid-cols-2 gap-1.5">
+                                        <div>
+                                            <label class="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Start date (optional)</label>
+                                            <input type="date" id="topicStart-${act.id}" class="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px] outline-none"/>
+                                        </div>
+                                        <div>
+                                            <label class="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">End date (optional)</label>
+                                            <input type="date" id="topicEnd-${act.id}" class="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px] outline-none"/>
+                                        </div>
+                                    </div>
+                                    <textarea id="topicText-${act.id}" rows="2" placeholder="Topic / issue text to show on matching dates..." class="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px] outline-none resize-none"></textarea>
+                                    <button onclick="addActivityTopic('${window.activeComponent}', ${act.id})" class="w-full bg-brand-600 text-white text-[10px] font-semibold py-1.5 rounded-lg hover:bg-brand-700 transition-colors flex items-center justify-center gap-1"><i data-lucide="plus" class="w-3 h-3"></i> Add Topic Note</button>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                `).join('');
+            }
+            if (window.lucide) lucide.createIcons();
+        };
+
+        // ==== Yearly Goal Document (SMART Goals tab) ====
+        window.uploadYearlyGoalDocument = function(files) {
+            const file = files && files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                window.state.yearlyGoalDocument = {
+                    name: file.name, type: file.type, size: file.size,
+                    dataUrl: e.target.result, uploadedOn: new Date().toISOString().split('T')[0]
+                };
+                window.renderYearlyGoalDocument();
+
+                // If it's a spreadsheet, try to auto-apply target values into the SMART Goals
+                // (matched by an "id"/"target" column, or a subtask-text/"target" column).
+                if (/\.(xlsx|xls)$/i.test(file.name) && typeof XLSX !== 'undefined') {
+                    try {
+                        const bytes = window.dataUrlToUint8Array(e.target.result);
+                        const workbook = XLSX.read(bytes, { type: 'array' });
+                        const updated = window.applyYearlyGoalTargetsFromWorkbook(workbook);
+                        window.renderSmartGoals();
+                        window.scheduleSave();
+                        if (updated > 0) {
+                            alert(`Yearly goal document uploaded. ${updated} SMART goal target(s) were auto-updated from the file.`);
+                        } else {
+                            alert(`Yearly goal document uploaded and saved. No matching "id" + "target" (or subtask text + "target") columns were found, so targets weren't auto-updated - you can still edit each one with the ✎ button on the SMART Goals cards.`);
+                        }
+                    } catch (err) {
+                        console.error(err);
+                        window.scheduleSave();
+                        alert(`Yearly goal document uploaded and saved, but it couldn't be read as a spreadsheet for auto-updating targets.`);
+                    }
+                } else {
+                    window.scheduleSave();
+                }
+            };
+            reader.onerror = () => alert("Could not read the selected file.");
+            reader.readAsDataURL(file);
+        };
+
+        window.removeYearlyGoalDocument = function() {
+            window.state.yearlyGoalDocument = null;
+            const input = document.getElementById('yearlyGoalDocInput');
+            if (input) input.value = '';
+            window.renderYearlyGoalDocument();
+            window.scheduleSave();
+        };
+
+        window.renderYearlyGoalDocument = function() {
+            const el = document.getElementById('yearlyGoalDocPreview');
+            if (!el) return;
+            const doc = window.state.yearlyGoalDocument;
+            if (!doc) {
+                el.innerHTML = `<p class="text-xs text-slate-400 italic">No yearly goal document uploaded yet.</p>`;
+                return;
+            }
+            const sizeKb = doc.size ? Math.round(doc.size / 1024) : null;
+            el.innerHTML = `
+                <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg p-3">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i data-lucide="file-text" class="w-5 h-5 text-brand-600 shrink-0"></i>
+                        <div class="min-w-0">
+                            <div class="text-xs font-semibold text-slate-800 truncate">${doc.name}</div>
+                            <div class="text-[10px] text-slate-500">${sizeKb ? sizeKb + ' KB · ' : ''}Uploaded ${doc.uploadedOn}</div>
+                        </div>
+                    </div>
+                    <div class="flex gap-3 shrink-0">
+                        <a href="${doc.dataUrl}" download="${doc.name}" class="text-blue-700 hover:text-blue-900 text-xs font-semibold">View / Download</a>
+                        <button onclick="removeYearlyGoalDocument()" class="text-rose-500 hover:text-rose-700 text-xs font-semibold">Remove</button>
+                    </div>
+                </div>`;
+            if (window.lucide) lucide.createIcons();
+        };
+
+        // ==== Details Action Plan display/notification controls ====
+        window.toggleShowLegacyTopics = function(checked) {
+            window.state.showLegacyTopics = checked;
+            window.generateCalendar(); // re-render Details Action Plan with/without the built-in topic library
+            window.scheduleSave();
+        };
+
+        // Daily activity reminders (Details Action Plan). Uses the browser Notification API, so
+        // reminders only fire while this tab/app is open in the browser - there's no background
+        // service for a page like this. Checks once a minute and matches against the current
+        // month's calendarDays, so it only fires when the Plan Month covers today.
+        window.notifiedActivityKeys = window.notifiedActivityKeys || new Set();
+
+        window.toggleActivityNotifications = function(checked) {
+            if (!checked) {
+                window.state.notifySettings.enabled = false;
+                window.scheduleSave();
+                window.syncNotifyUIFromState();
+                return;
+            }
+            if (typeof Notification === 'undefined') {
+                alert("This browser doesn't support notifications.");
+                window.syncNotifyUIFromState();
+                return;
+            }
+            Notification.requestPermission().then(perm => {
+                window.state.notifySettings.enabled = (perm === 'granted');
+                window.scheduleSave();
+                window.syncNotifyUIFromState();
+                if (perm !== 'granted') {
+                    alert("Notifications were blocked. Allow notifications for this site in your browser settings to get activity reminders.");
+                } else {
+                    window.checkActivityNotifications();
+                }
+            });
+        };
+
+        window.updateNotifyLeadMinutes = function(val) {
+            const n = Number(val);
+            window.state.notifySettings.leadMinutes = (n > 0) ? n : 15;
+            window.scheduleSave();
+        };
+
+        window.syncNotifyUIFromState = function() {
+            const legacyToggle = document.getElementById('showLegacyTopicsToggle');
+            if (legacyToggle) legacyToggle.checked = !!window.state.showLegacyTopics;
+            const notifyToggle = document.getElementById('notifyEnabledToggle');
+            if (notifyToggle) notifyToggle.checked = !!(window.state.notifySettings && window.state.notifySettings.enabled);
+            const leadInput = document.getElementById('notifyLeadMinutesInput');
+            if (leadInput) leadInput.value = (window.state.notifySettings && window.state.notifySettings.leadMinutes) || 15;
+            const statusEl = document.getElementById('notifyPermissionStatus');
+            if (statusEl) {
+                if (typeof Notification === 'undefined') statusEl.textContent = '(not supported in this browser)';
+                else if (Notification.permission === 'denied') statusEl.textContent = '(blocked - allow notifications in your browser site settings)';
+                else if (Notification.permission !== 'granted') statusEl.textContent = '(will ask for permission)';
+                else statusEl.textContent = '(active while this page is open)';
+            }
+        };
+
+        // Checks today's Details Action Plan entry (if the current Plan Month covers today) and
+        // fires a browser notification "leadMinutes" before each half-day activity's start time.
+        window.checkActivityNotifications = function() {
+            if (!window.state.notifySettings || !window.state.notifySettings.enabled) return;
+            if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+            const now = new Date();
+            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const today = (window.state.calendarDays || []).find(d => d.dateStr === todayStr);
+            if (!today) return;
+            const lead = Number(window.state.notifySettings.leadMinutes) || 15;
+
+            [
+                { key: 'time1', label: today.firstHalf, loc: today.location1, isSecond: false },
+                { key: 'time2', label: today.secondHalf, loc: today.location2, isSecond: true }
+            ].forEach(half => {
+                const timeRange = today[half.key];
+                if (!timeRange || timeRange === 'N/A') return;
+                let [h, m] = timeRange.split('-')[0].trim().split(':').map(Number);
+                if (isNaN(h) || isNaN(m)) return;
+                if (half.isSecond && h < 8) h += 12; // "2:30" start of 2nd half means 2:30 PM
+                const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+                const notifyAt = new Date(startDate.getTime() - lead * 60000);
+                const diffMs = now - notifyAt;
+                const notifKey = `${todayStr}_${half.key}`;
+                if (diffMs >= 0 && diffMs < 60000 && !window.notifiedActivityKeys.has(notifKey)) {
+                    window.notifiedActivityKeys.add(notifKey);
+                    try {
+                        new Notification('Upcoming Activity', {
+                            body: `${half.label || 'Activity'} at ${half.loc || 'N/A'} starts at ${timeRange.split('-')[0].trim()} (in ${lead} min)`,
+                            tag: notifKey
+                        });
+                    } catch (err) { console.error('Notification failed', err); }
+                }
+            });
+        };
+        setInterval(window.checkActivityNotifications, 60000);
+
         window.switchTab = function(tabId) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-content-${tabId}`).classList.remove('hidden');
 
-            document.querySelectorAll('[id^="tab-btn-"]').forEach(btn => {
+            document.querySelectorAll('[id^="tab-btn-"]:not([id^="tab-btn-mobile-"])').forEach(btn => {
                 btn.className = "shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent";
             });
             const activeBtn = document.getElementById(`tab-btn-${tabId}`);
             if(activeBtn) {
                 activeBtn.className = "shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-brand-600 border-b-2 border-brand-600 bg-white cursor-pointer";
             }
+
+            // Mobile bottom nav mirrors the same active state
+            document.querySelectorAll('[id^="tab-btn-mobile-"]').forEach(btn => {
+                btn.className = "flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-slate-400 cursor-pointer transition-colors";
+            });
+            const activeMobileBtn = document.getElementById(`tab-btn-mobile-${tabId}`);
+            if (activeMobileBtn) {
+                activeMobileBtn.className = "flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-brand-600 cursor-pointer transition-colors";
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         };
 
         window.updateCredentialDisplays = function() {
@@ -959,8 +1813,13 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 let location1 = 'N/A', location2 = 'N/A', time1 = 'N/A', time2 = 'N/A';
                 let isWorkingDay = dayOfWeek >= 0 && dayOfWeek <= 4; 
 
+                // Day-wise 1st/2nd half activities now support multiple selections (multi-select
+                // control in Rules & Logic), so these are arrays of activity names.
+                let firstHalfList = window.toArr(activities.firstHalf);
+                let secondHalfList = window.toArr(activities.secondHalf);
+
                 if (isWorkingDay) {
-                    if (i === lastWorkingDayIndex) activities.secondHalf = "Operational Meeting";
+                    if (i === lastWorkingDayIndex) secondHalfList = ["Operational Meeting"];
 
                     const getNextLocation = (act) => {
                         const locs = window.state.locationsLogic[act];
@@ -970,8 +1829,12 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                         locationTrackers[act]++;
                         return loc;
                     };
-                    location1 = getNextLocation(activities.firstHalf);
-                    location2 = getNextLocation(activities.secondHalf);
+                    const getNextLocationsForList = (list) => {
+                        const resolved = list.map(getNextLocation).filter(l => l && l !== 'N/A');
+                        return resolved.length ? resolved.join(' + ') : 'N/A';
+                    };
+                    location1 = getNextLocationsForList(firstHalfList);
+                    location2 = getNextLocationsForList(secondHalfList);
                     time1 = '8:30-1:30'; time2 = '2:30-5:30';
                 }
 
@@ -989,18 +1852,18 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                         const activityLabel = ov.activity || ov.title || '';
                         const spotLabel = ov.spot || 'Office / Venue';
                         if (ov.half === 'full') {
-                            activities.firstHalf = activityLabel;
-                            activities.secondHalf = activityLabel;
+                            firstHalfList = [activityLabel];
+                            secondHalfList = [activityLabel];
                             location1 = spotLabel;
                             location2 = spotLabel;
                             firstHalfTrainings.push(ov);
                             secondHalfTrainings.push(ov);
                         } else if (ov.half === 'first') {
-                            activities.firstHalf = activityLabel;
+                            firstHalfList = [activityLabel];
                             location1 = spotLabel;
                             firstHalfTrainings.push(ov);
                         } else if (ov.half === 'second') {
-                            activities.secondHalf = activityLabel;
+                            secondHalfList = [activityLabel];
                             location2 = spotLabel;
                             secondHalfTrainings.push(ov);
                         }
@@ -1009,7 +1872,9 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
 
                 days.push({
                     date: currentDate, dateStr: formattedDateStr, dateNum: i, isWorkingDay,
-                    ...activities, location1, location2, time1, time2, isTraining: trainingOverrides.length > 0,
+                    firstHalf: firstHalfList.join(' + '), secondHalf: secondHalfList.join(' + '),
+                    firstHalfList, secondHalfList,
+                    location1, location2, time1, time2, isTraining: trainingOverrides.length > 0,
                     trainingOverrides, firstHalfTrainings, secondHalfTrainings
                 });
             }
@@ -1062,16 +1927,43 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
             tbody.innerHTML = '';
 
             // Helper to build the "Issue & Topics" / training description block markup for one half
-            const buildExtraBlock = (day, activityName, halfKey) => {
+            const buildExtraBlock = (day, activityList, halfKey) => {
                 let blocks = '';
-                const topics = window.getIssueTopics(activityName, day.dateStr);
-                if (topics) {
-                    blocks += `
-                        <div class="mt-1 bg-brand-50 border border-brand-100 rounded p-1.5">
-                            <div class="text-[9px] font-bold text-brand-700 uppercase tracking-wide">${topics.label}</div>
-                            ${topics.items.map(it => `<div class="text-[10px] text-brand-800 leading-snug">• ${it}</div>`).join('')}
-                        </div>`;
-                }
+                (activityList || []).forEach(activityName => {
+                    if (window.state.showLegacyTopics) {
+                        const topics = window.getIssueTopics(activityName, day.dateStr);
+                        if (topics) {
+                            blocks += `
+                                <div class="mt-1 bg-brand-50 border border-brand-100 rounded p-1.5">
+                                    <div class="text-[9px] font-bold text-brand-700 uppercase tracking-wide">${topics.label}</div>
+                                    ${topics.items.map(it => `<div class="text-[10px] text-brand-800 leading-snug">• ${it}</div>`).join('')}
+                                </div>`;
+                        }
+                    }
+                    // "Meeting Topics & Issues" - date-specified text notes attached to this
+                    // component activity are shown as text (matched against the day's date),
+                    // same as the built-in VDO/Group Visit/Home Visit topic tables above.
+                    const compTopics = window.getComponentActivityTopics(activityName, day.dateStr);
+                    compTopics.forEach(t => {
+                        const rangeLabel = (t.start || t.end) ? ` (${t.start || '...'} to ${t.end || '...'})` : '';
+                        blocks += `
+                            <div class="mt-1 bg-brand-50 border border-brand-100 rounded p-1.5">
+                                <div class="text-[9px] font-bold text-brand-700 uppercase tracking-wide">${activityName} - Meeting Topics & Issues${rangeLabel}</div>
+                                <div class="text-[10px] text-brand-800 leading-snug whitespace-pre-wrap">${(t.text || '').replace(/</g, '&lt;')}</div>
+                            </div>`;
+                    });
+                    // Uploaded reference documents (still available to open/download, but the
+                    // topic text above is now the primary way issues/topics are shown).
+                    const files = window.getComponentActivityFiles(activityName);
+                    files.forEach(f => {
+                        blocks += `
+                            <div class="mt-1">
+                                <a href="${f.dataUrl}" download="${f.name}" class="inline-flex items-center gap-1 text-[10px] text-brand-700 hover:text-brand-900 underline font-medium bg-brand-50 border border-brand-100 rounded px-1.5 py-0.5">
+                                    <i data-lucide="paperclip" class="w-3 h-3"></i> ${f.name}
+                                </a>
+                            </div>`;
+                    });
+                });
                 // Training / Official Work description & attachment, shown against the affected half(s).
                 // A half can have more than one override applied to it, so we loop through all of them.
                 const relevantTrainings = halfKey === 'first' ? (day.firstHalfTrainings || []) : (day.secondHalfTrainings || []);
@@ -1103,12 +1995,12 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                     <td class="p-2 border-b border-slate-100">
                         <div class="font-medium text-slate-800">${day.firstHalf || 'N/A'}</div>
                         <div class="text-[10px] text-slate-500">📍 ${day.location1 || 'N/A'} (${day.time1 || ''})</div>
-                        ${buildExtraBlock(day, day.firstHalf, 'first')}
+                        ${buildExtraBlock(day, day.firstHalfList, 'first')}
                     </td>
                     <td class="p-2 border-b border-slate-100">
                         <div class="font-medium text-slate-800">${day.secondHalf || 'N/A'}</div>
                         <div class="text-[10px] text-slate-500">📍 ${day.location2 || 'N/A'} (${day.time2 || ''})</div>
-                        ${buildExtraBlock(day, day.secondHalf, 'second')}
+                        ${buildExtraBlock(day, day.secondHalfList, 'second')}
                     </td>
                     <td class="p-2 border-b border-slate-100 text-center">
                         ${day.isTraining ? '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-[10px] font-bold">Training / Official</span>' : '<span class="text-slate-400 text-[10px]">Standard</span>'}
@@ -1493,6 +2385,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
         };
 
         window.renderSmartGoals = function() {
+            window.renderYearlyGoalDocument();
             const container = document.getElementById('smartGoalsContainer');
             if (!container) return;
             container.innerHTML = '';
@@ -1816,6 +2709,9 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
 
         
         window.renderSetupTab = function() {
+            // Every component activity automatically gets a rotation-location slot here.
+            window.ensureLocationsForActivities();
+
             // Render Locations
             const locContainer = document.getElementById('locationLogicContainer');
             if (locContainer) {
@@ -1831,17 +2727,36 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 });
             }
 
-            // Render Schedule
+            // Render Schedule - 1st/2nd Half are multi-select checklists populated dynamically
+            // from all component activities (plus any legacy default activities).
             const tbody = document.getElementById('weeklyScheduleTableBody');
             if (tbody) {
                 tbody.innerHTML = '';
+                const allActivities = window.getAllActivityNames();
+                const buildMultiSelect = (dayIndex, half, logic) => {
+                    const selected = logic[half] || [];
+                    const options = allActivities.map(name => `
+                        <label class="flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer py-0.5 hover:bg-slate-50 rounded px-1">
+                            <input type="checkbox" ${selected.includes(name) ? 'checked' : ''} onchange="toggleWeeklyScheduleActivity(${dayIndex}, '${half}', '${name.replace(/'/g, "\\'")}', this.checked)" class="w-3 h-3 shrink-0" />
+                            <span class="truncate">${name}</span>
+                        </label>
+                    `).join('') || '<p class="text-[10px] text-slate-400 italic px-1">No activities yet - add some under Component-Wise Activity Management.</p>';
+                    return `
+                        <details class="relative">
+                            <summary class="cursor-pointer text-xs border border-slate-200 rounded px-2 py-1 bg-white select-none list-none truncate max-w-[180px]" id="weeklySummary-${dayIndex}-${half}">${selected.length ? selected.join(', ') : 'Select...'}</summary>
+                            <div class="absolute z-20 bg-white border border-slate-200 rounded shadow-lg mt-1 p-2 max-h-48 overflow-y-auto w-56 space-y-0.5">
+                                ${options}
+                            </div>
+                        </details>
+                    `;
+                };
                 DAYS_OF_WEEK.forEach((dayName, idx) => {
                     const logic = window.state.scheduleLogic[idx];
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
-                        <td class="p-2 font-medium text-slate-700 text-xs">${dayName}</td>
-                        <td class="p-1"><input type="text" value="${logic.firstHalf}" oninput="updateWeeklySchedule(${idx}, 'firstHalf', this.value)" class="w-full border border-slate-200 rounded px-2 py-1 outline-none text-xs" /></td>
-                        <td class="p-1"><input type="text" value="${logic.secondHalf}" oninput="updateWeeklySchedule(${idx}, 'secondHalf', this.value)" class="w-full border border-slate-200 rounded px-2 py-1 outline-none text-xs" /></td>
+                        <td class="p-2 font-medium text-slate-700 text-xs align-top">${dayName}</td>
+                        <td class="p-1 align-top">${buildMultiSelect(idx, 'firstHalf', logic)}</td>
+                        <td class="p-1 align-top">${buildMultiSelect(idx, 'secondHalf', logic)}</td>
                     `;
                     tbody.appendChild(tr);
                 });
