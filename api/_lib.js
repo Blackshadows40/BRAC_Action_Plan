@@ -113,23 +113,45 @@ export async function runTool(db, uid, name, a = {}) {
   } catch (e) { return fail(e); }
 }
 
-// ---------------------------------------------------------------- agent loop (Claude tool use)
-export async function runAgent({ db, uid, system, messages, model, maxTurns = 6 }) {
-  const msgs = [...messages];
-  for (let turn = 0; turn < maxTurns; turn++) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+// ---------------------------------------------------------------- agent loop (Groq, OpenAI-compatible tool calling)
+const LLM_URL = 'https://api.groq.com/openai/v1/chat/completions';
+// Reads GROQ_API_KEY; falls back to ANTHROPIC_API_KEY so an existing Vercel variable keeps working.
+export const llmKey = () => process.env.GROQ_API_KEY || process.env.ANTHROPIC_API_KEY || '';
+export const llmModel = () => process.env.LLM_MODEL || 'llama-3.3-70b-versatile';
+
+const LLM_TOOLS = TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+
+async function callLLM(body, attempts = 3) {
+  for (let i = 0; i < attempts; i++) {
+    const r = await fetch(LLM_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model, max_tokens: 1024, system, tools: TOOLS, messages: msgs })
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${llmKey()}` },
+      body: JSON.stringify(body)
     });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j?.error?.message || `Anthropic API error ${r.status}`);
-    msgs.push({ role: 'assistant', content: j.content });
-    if (j.stop_reason !== 'tool_use') return j.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-    const results = [];
-    for (const b of j.content.filter(b => b.type === 'tool_use'))
-      results.push({ type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(await runTool(db, uid, b.name, b.input)) });
-    msgs.push({ role: 'user', content: results });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j;
+    // retry rate limits, server errors and the occasional malformed tool call from the model
+    const retry = r.status === 429 || r.status >= 500 || j?.error?.code === 'tool_use_failed';
+    if (!retry || i === attempts - 1) throw new Error(j?.error?.message || `LLM API error ${r.status}`);
+    await new Promise(res => setTimeout(res, 800 * (i + 1)));
+  }
+}
+
+export async function runAgent({ db, uid, system, messages, model = llmModel(), maxTurns = 6 }) {
+  const msgs = [{ role: 'system', content: system }, ...messages];
+  for (let turn = 0; turn < maxTurns; turn++) {
+    const j = await callLLM({ model, messages: msgs, tools: LLM_TOOLS, tool_choice: 'auto', temperature: 0.3, max_tokens: 1024 });
+    const m = j.choices?.[0]?.message;
+    if (!m) throw new Error('Empty response from model');
+    const calls = m.tool_calls || [];
+    msgs.push({ role: 'assistant', content: m.content || '', ...(calls.length ? { tool_calls: calls } : {}) });
+    if (!calls.length) return (m.content || '').trim();
+    for (const c of calls) {
+      let out;
+      try { out = await runTool(db, uid, c.function.name, JSON.parse(c.function.arguments || '{}')); }
+      catch (e) { out = { error: 'Invalid tool arguments: ' + e.message }; }
+      msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(out) });
+    }
   }
   return 'I stopped after several steps — please check your task list and tell me if anything is left to do.';
 }

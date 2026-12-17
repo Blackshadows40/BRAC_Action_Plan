@@ -12,7 +12,7 @@ an AI assistant that acts on the user's behalf, and an installable mobile app (P
 ## 2. Vercel
 1. Push this folder to GitHub, then **Vercel → Add New → Project → import the repo** (no build settings needed).
 2. **Settings → Environment Variables** (see `.env.example`):
-   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `CRON_SECRET`.
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY` (from console.groq.com), `CRON_SECRET`.
 3. Redeploy. Open the site → **Create an account**.
 
 ## 3. Mobile app
@@ -25,7 +25,7 @@ It then runs full-screen like a native app with its own icon. (Play Store / App 
 | Login / registration by User ID + password | `index.html` (Supabase Auth) |
 | Per-user cloud data (all existing tabs) | table `app_state`, protected by Row Level Security |
 | Task manager, alerts, chat, agent panel | `assistant.js` (sparkle button, bottom-right) |
-| AI agent (Claude tool-use) | `api/chat.js`, `api/_lib.js` |
+| AI agent (Groq, Llama 3.3 70B tool-calling) | `api/chat.js`, `api/_lib.js` |
 | Scheduled reminders + standing instructions | `api/cron.js` (daily, `vercel.json`) |
 
 **Agent scope:** it can create/update/complete/delete tasks, send in-app notifications, summarise progress,

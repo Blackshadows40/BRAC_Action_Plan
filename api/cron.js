@@ -1,4 +1,4 @@
-import { adminClient, runAgent, systemPrompt } from './_lib.js';
+import { adminClient, runAgent, systemPrompt, llmKey } from './_lib.js';
 
 // Runs on a schedule (see vercel.json). Vercel sends: Authorization: Bearer $CRON_SECRET
 export default async function handler(req, res) {
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
   }
 
   // 3) standing instructions: the AI agent works on the user's behalf
-  if (process.env.ANTHROPIC_API_KEY) {
+  if (llmKey()) {
     const { data: ins } = await db.from('agent_instructions').select('id,user_id,instruction').eq('active', true).limit(300);
     const byUser = new Map();
     for (const i of ins || []) byUser.set(i.user_id, [...(byUser.get(i.user_id) || []), i]);
@@ -38,7 +38,7 @@ export default async function handler(req, res) {
         const reply = await runAgent({
           db, uid, system: systemPrompt('Asia/Dhaka') + '\nThis is an automatic scheduled run, not a live chat: act, then give a short report.',
           messages: [{ role: 'user', content: `Carry out my standing instructions now:\n${list.map(i => '- ' + i.instruction).join('\n')}` }],
-          model: process.env.CRON_MODEL || 'claude-haiku-5-5', maxTurns: 5
+          maxTurns: 5
         });
         await db.from('notifications').insert({ user_id: uid, kind: 'agent', title: 'Agent report', body: (reply || 'Done.').slice(0, 1000) });
         await db.from('chat_messages').insert({ user_id: uid, role: 'assistant', content: `🤖 Scheduled run:\n${reply}` });

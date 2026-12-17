@@ -1,8 +1,8 @@
-import { userClient, runAgent, systemPrompt } from './_lib.js';
+import { userClient, runAgent, systemPrompt, llmKey } from './_lib.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'ANTHROPIC_API_KEY is not configured on the server' });
+  if (!llmKey()) return res.status(500).json({ error: 'AI key is not configured on the server (set GROQ_API_KEY for Production in Vercel).' });
 
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Not signed in' });
@@ -27,8 +27,7 @@ export default async function handler(req, res) {
   await db.from('chat_messages').insert({ user_id: user.id, role: 'user', content: message });
   try {
     const reply = await runAgent({
-      db, uid: user.id, messages, system: systemPrompt(req.body?.tz),
-      model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5'
+      db, uid: user.id, messages, system: systemPrompt(req.body?.tz)
     }) || 'Done.';
     await db.from('chat_messages').insert({ user_id: user.id, role: 'assistant', content: reply });
     res.status(200).json({ reply });
