@@ -4,9 +4,72 @@ const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').repl
 const fmt = (d) => d ? new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'No due date';
 const toLocalInput = (d) => { const x = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return x.toISOString().slice(0, 16); };
 
-let sb, uid, tab = 'chat', open = false;
+let sb, uid, tab = 'today', open = false;
 const S = { tasks: [], notifs: [], msgs: [], instr: [], busy: false, filter: 'open' };
 const $ = (s) => document.querySelector(s);
+
+// ------------------------------------------------------------------ smart engine (no AI needed, instant, free)
+const HOUR = 36e5, DAY = 864e5;
+// Priority score 0-130: urgency (deadline) + importance + momentum + age. Higher = do sooner.
+function score(t) {
+  if (t.status === 'done') return -1;
+  const now = Date.now();
+  let s = { high: 30, medium: 15, low: 5 }[t.priority] ?? 15;
+  if (t.due_at) {
+    const h = (Date.parse(t.due_at) - now) / HOUR;
+    s += h < 0 ? 60 + Math.min(-h / 72, 1) * 20 : h < 24 ? 50 : h < 72 ? 30 : h < 168 ? 12 : 3;
+  }
+  if (t.status === 'in_progress') s += 10;
+  s += Math.min((now - Date.parse(t.created_at)) / DAY, 14);
+  return Math.round(s);
+}
+function why(t) {
+  const now = Date.now(), bits = [];
+  if (t.due_at) {
+    const h = (Date.parse(t.due_at) - now) / HOUR;
+    bits.push(h < 0 ? `overdue ${h > -48 ? Math.ceil(-h) + 'h' : Math.ceil(-h / 24) + 'd'}` : h < 24 ? `due in ${Math.max(1, Math.round(h))}h` : `due ${fmt(t.due_at)}`);
+  } else bits.push('no deadline');
+  if (t.priority === 'high') bits.push('high priority');
+  if (t.status === 'in_progress') bits.push('already started');
+  return bits.join(' · ');
+}
+const ranked = () => S.tasks.filter(t => t.status !== 'done').map(t => ({ t, s: score(t) })).sort((a, b) => b.s - a.s);
+
+function suggestions() {
+  const open = S.tasks.filter(t => t.status !== 'done'), now = Date.now(), out = [];
+  const overdue = open.filter(t => t.due_at && Date.parse(t.due_at) < now);
+  const undated = open.filter(t => !t.due_at);
+  const stuck = open.filter(t => t.status === 'in_progress' && now - Date.parse(t.created_at) > 3 * DAY);
+  const today = open.filter(t => t.due_at && Date.parse(t.due_at) - now < 24 * HOUR && Date.parse(t.due_at) >= now);
+  if (!open.length) out.push(['📝', 'You have no open tasks. Add one, or tell the assistant what you need to get done.']);
+  if (overdue.length) out.push(['⏰', `${overdue.length} task${overdue.length > 1 ? 's are' : ' is'} overdue. Finish or reschedule ${overdue.length > 1 ? 'them' : 'it'} first.`]);
+  if (undated.length) out.push(['📅', `${undated.length} task${undated.length > 1 ? 's have' : ' has'} no deadline. Auto-plan can schedule ${undated.length > 1 ? 'them' : 'it'}.`]);
+  if (stuck.length) out.push(['🧱', `“${stuck[0].title}” has been in progress for over 3 days. Finish it or break it down.`]);
+  if (today.length > 4) out.push(['⚖️', `${today.length} tasks are due within 24 hours. That is a lot, so consider moving the lowest-priority ones.`]);
+  if (open.length && !overdue.length && !stuck.length && out.length < 2) out.push(['✅', 'You are on track. Start with the top task below.']);
+  return out;
+}
+
+function todayHtml() {
+  const r = ranked(), top = r[0], done = S.tasks.filter(t => t.status === 'done').length, total = S.tasks.length;
+  const pct = total ? Math.round(done / total * 100) : 0;
+  const sg = suggestions();
+  return `<div class="bg-white border rounded-xl p-3 mb-3"><div class="flex justify-between text-xs text-slate-500 mb-1"><span>Overall progress</span><span>${done}/${total} done · ${pct}%</span></div>
+      <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-brand-500" style="width:${pct}%"></div></div></div>
+    ${top ? `<div class="bg-gradient-to-br from-brand-600 to-brand-800 text-white rounded-xl p-4 mb-3">
+      <div class="text-[11px] uppercase tracking-wide opacity-80">Next best action</div>
+      <div class="font-bold text-base mt-1">${esc(top.t.title)}</div>
+      <div class="text-xs opacity-90 mt-1">${esc(why(top.t))}</div>
+      <div class="flex gap-2 mt-3 text-xs font-semibold">
+        ${top.t.status === 'todo' ? `<button data-act="start" data-id="${top.t.id}" class="bg-white/20 hover:bg-white/30 rounded-lg px-3 py-1.5">Start</button>` : ''}
+        <button data-act="finish" data-id="${top.t.id}" class="bg-white text-brand-700 rounded-lg px-3 py-1.5">Mark done</button>
+        <button data-act="snooze" data-id="${top.t.id}" class="bg-white/20 hover:bg-white/30 rounded-lg px-3 py-1.5">Snooze 1 day</button></div></div>` : ''}
+    <button data-act="autoplan" class="w-full mb-3 bg-brand-50 border border-brand-200 text-brand-700 rounded-xl py-2.5 text-sm font-semibold">✨ Auto-plan my work with AI</button>
+    ${sg.length ? `<div class="mb-3"><div class="text-xs font-semibold text-slate-500 mb-1">Smart suggestions</div>${sg.map(([i, m]) => `<div class="bg-white border rounded-lg px-3 py-2 mb-1.5 text-sm flex gap-2"><span>${i}</span><span>${esc(m)}</span></div>`).join('')}</div>` : ''}
+    ${r.length > 1 ? `<div class="text-xs font-semibold text-slate-500 mb-1">Then, in this order</div>${r.slice(1, 6).map(({ t, s }, i) => `<div class="bg-white border rounded-lg px-3 py-2 mb-1.5 text-sm flex gap-2 items-center"><span class="text-slate-400 w-4">${i + 2}</span><div class="flex-1 min-w-0"><div class="truncate">${esc(t.title)}</div><div class="text-[11px] text-slate-500">${esc(why(t))}</div></div><span class="text-[10px] bg-slate-100 rounded-full px-2 py-0.5">${s}</span></div>`).join('')}` : ''}`;
+}
+
+const AUTOPLAN_PROMPT = 'Auto-plan my work. List my open tasks. Give every task that has no due date a realistic due time within working hours (09:00-17:00 Asia/Dhaka, Sunday to Thursday, at most 4 tasks per day, most urgent first). Raise the priority of anything overdue or due within 24 hours. Leave sensibly scheduled tasks alone. Then summarise my plan for today in at most 5 short lines.';
 
 function start() {
   if (window.__aiStarted) return; window.__aiStarted = true;
@@ -109,11 +172,11 @@ function render() {
   const unread = S.notifs.filter(n => !n.read).length;
   const badge = $('#aiBadge'); badge.textContent = unread; badge.classList.toggle('hidden', !unread);
   const openCount = S.tasks.filter(t => t.status !== 'done').length;
-  const tabs = [['chat', 'Chat'], ['tasks', `Tasks${openCount ? ` (${openCount})` : ''}`], ['alerts', `Alerts${unread ? ` (${unread})` : ''}`], ['agent', 'Agent']];
+  const tabs = [['today', 'Today'], ['chat', 'Chat'], ['tasks', `Tasks${openCount ? ` (${openCount})` : ''}`], ['alerts', `Alerts${unread ? ` (${unread})` : ''}`], ['agent', 'Agent']];
   $('#aiTabs').innerHTML = tabs.map(([k, l]) => `<button data-tab="${k}" class="flex-1 py-2.5 ${tab === k ? 'text-brand-600 border-b-2 border-brand-600 bg-white' : 'text-slate-500'}">${l}</button>`).join('');
   const body = $('#aiBody'), foot = $('#aiFoot'), keep = body.scrollTop;
   if (tab === 'chat') { body.innerHTML = chatHtml(); foot.innerHTML = chatFoot(); foot.classList.remove('hidden'); }
-  else { foot.classList.add('hidden'); body.innerHTML = { tasks: tasksHtml, alerts: alertsHtml, agent: agentHtml }[tab](); body.scrollTop = keep; }
+  else { foot.classList.add('hidden'); body.innerHTML = { today: todayHtml, tasks: tasksHtml, alerts: alertsHtml, agent: agentHtml }[tab](); body.scrollTop = keep; }
   window.lucide?.createIcons();
   if (tab === 'chat') scrollChat();
 }
@@ -129,7 +192,7 @@ const chatFoot = () => `<form data-form="chat" class="flex gap-2"><input name="m
 
 function tasksHtml() {
   const now = Date.now();
-  const list = S.tasks.filter(t => S.filter === 'all' || (S.filter === 'done' ? t.status === 'done' : t.status !== 'done'));
+  const list = S.tasks.filter(t => S.filter === 'all' || (S.filter === 'done' ? t.status === 'done' : t.status !== 'done')).sort((a, b) => score(b) - score(a));
   const pc = { high: 'bg-rose-100 text-rose-700', medium: 'bg-amber-100 text-amber-700', low: 'bg-slate-200 text-slate-600' };
   return `<form data-form="task" class="bg-white border rounded-xl p-3 mb-3 space-y-2">
       <input name="title" required maxlength="300" placeholder="New task…" class="w-full border rounded-lg px-3 py-2 text-sm">
@@ -172,6 +235,17 @@ async function onClick(e) {
   const { act, id, v, text } = t.dataset;
   if (act === 'close') return setOpen(false);
   if (act === 'suggest') return send(text);
+  if (act === 'autoplan') { tab = 'chat'; return send(AUTOPLAN_PROMPT, 'Auto-plan my work'); }
+  if (act === 'start' || act === 'finish') {
+    const status = act === 'start' ? 'in_progress' : 'done', task = S.tasks.find(x => x.id === id); if (task) task.status = status; render();
+    return void await sb.from('tasks').update({ status, completed_at: status === 'done' ? new Date().toISOString() : null }).eq('id', id);
+  }
+  if (act === 'snooze') {
+    const task = S.tasks.find(x => x.id === id); if (!task) return;
+    const base = Math.max(Date.now(), task.due_at ? Date.parse(task.due_at) : 0);
+    task.due_at = new Date(base + DAY).toISOString(); task.alerted_at = null; task.reminded_at = null; render();
+    return void await sb.from('tasks').update({ due_at: task.due_at, alerted_at: null, reminded_at: null }).eq('id', id);
+  }
   if (act === 'filter') { S.filter = v; return render(); }
   if (act === 'del-task') { S.tasks = S.tasks.filter(x => x.id !== id); render(); await sb.from('tasks').delete().eq('id', id); }
   if (act === 'enable-push') { await Notification.requestPermission(); render(); }
@@ -197,9 +271,9 @@ async function onSubmit(e) {
   if (k === 'instr') { await sb.from('agent_instructions').insert({ user_id: uid, instruction: String(d.get('text')).trim() }); f.reset(); loadInstr(); }
 }
 
-async function send(text) {
+async function send(text, label) {
   if (S.busy) return;
-  S.msgs.push({ role: 'user', content: text }); S.busy = true; render();
+  S.msgs.push({ role: 'user', content: label || text }); S.busy = true; render();
   try {
     const { data: { session } } = await sb.auth.getSession();
     const r = await fetch('/api/chat', {

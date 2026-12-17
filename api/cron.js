@@ -28,7 +28,12 @@ export default async function handler(req, res) {
     report.upcoming = soon.length;
   }
 
-  // 3) standing instructions: the AI agent works on the user's behalf
+  // 3) auto-prioritise: escalate priority as deadlines approach (no AI cost)
+  const in72h = new Date(now.getTime() + 72 * 3600_000).toISOString();
+  await db.from('tasks').update({ priority: 'high' }).neq('status', 'done').neq('priority', 'high').lt('due_at', in24h);
+  await db.from('tasks').update({ priority: 'medium' }).neq('status', 'done').eq('priority', 'low').lt('due_at', in72h);
+
+  // 4) standing instructions: the AI agent works on the user's behalf
   if (llmKey()) {
     const { data: ins } = await db.from('agent_instructions').select('id,user_id,instruction').eq('active', true).limit(300);
     const byUser = new Map();
