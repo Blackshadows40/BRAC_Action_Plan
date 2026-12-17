@@ -1,0 +1,7 @@
+{
+  "crons": [{ "path": "/api/cron", "schedule": "0 2 * * *" }],
+  "functions": { "api/chat.js": { "maxDuration": 60 }, "api/cron.js": { "maxDuration": 60 } },
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}

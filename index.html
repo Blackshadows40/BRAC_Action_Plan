@@ -45,6 +45,12 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <meta name="theme-color" content="#EB008D">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/icons/icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="BRAC Plan">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%23EB008D'/%3E%3Ctext x='50' y='68' font-family='Arial' font-weight='900' font-size='55' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 
     <style>
@@ -187,6 +193,32 @@
         <p class="font-medium text-slate-700">Syncing with Cloud Storage...</p>
     </div>
 
+    <!-- Sign-in / registration (User ID + Password) -->
+    <div id="authOverlay" class="fixed inset-0 z-[80] bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 flex items-center justify-center p-4 hidden print:hidden" style="padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)">
+        <form onsubmit="authSubmit(event)" class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+            <div class="text-center">
+                <div class="brac-mark mx-auto mb-2" style="background:#EB008D;border-radius:12px;padding:6px;width:52px;height:52px"><span></span><span></span><span></span><span></span></div>
+                <h2 class="text-xl font-extrabold text-slate-900">BRAC Action Plan</h2>
+                <p class="text-sm text-slate-500">Sign in to your work portal</p>
+            </div>
+            <div id="authMsg" class="hidden"></div>
+            <div id="authNameWrap" class="hidden">
+                <label class="text-xs font-semibold text-slate-600">Full name</label>
+                <input id="authFullName" autocomplete="name" class="w-full border rounded-lg px-3 py-2.5 text-sm mt-1" placeholder="Your name">
+            </div>
+            <div>
+                <label class="text-xs font-semibold text-slate-600">User ID</label>
+                <input id="authUserId" required autocomplete="username" autocapitalize="none" class="w-full border rounded-lg px-3 py-2.5 text-sm mt-1" placeholder="e.g. alamin.h">
+            </div>
+            <div>
+                <label class="text-xs font-semibold text-slate-600">Password</label>
+                <input id="authPassword" type="password" required minlength="6" autocomplete="current-password" class="w-full border rounded-lg px-3 py-2.5 text-sm mt-1" placeholder="At least 6 characters">
+            </div>
+            <button id="authSubmitBtn" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-lg py-2.5 disabled:opacity-60">Sign in</button>
+            <button type="button" id="authToggleBtn" onclick="authToggle()" class="w-full text-sm text-brand-600 hover:underline">New user? Create an account</button>
+        </form>
+    </div>
+
     <div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-brand-lg overflow-hidden print:shadow-none print:bg-transparent print:w-full print:max-w-none">
         
         <div class="bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 px-4 py-5 sm:p-6 text-white flex flex-col md:flex-row justify-between items-start md:items-center print:hidden gap-4 relative overflow-hidden">
@@ -206,7 +238,7 @@
                     <h1 class="text-lg sm:text-2xl font-extrabold leading-tight tracking-tight">
                         BRAC Action Plan
                     </h1>
-                    <p class="text-brand-100 text-[11px] sm:text-sm font-medium">Field portal &middot; scheduling, tracking &amp; cloud backup</p>
+                    <p class="text-brand-100 text-[11px] sm:text-sm font-medium">Field portal &middot; scheduling, tracking, tasks &amp; AI assistant</p>
                 </div>
             </div>
 
@@ -219,6 +251,10 @@
                 
                 <button onclick="window.print()" class="bg-white text-brand-700 hover:bg-brand-50 hover:-translate-y-0.5 active:translate-y-0 px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-2 text-sm shadow-sm cursor-pointer" title="Print Current View (A4 Portrait)">
                     <i data-lucide="printer" class="w-4 h-4"></i> <span class="hidden xs:inline sm:inline">Print</span>
+                </button>
+
+                <button onclick="logout()" title="Sign out" class="bg-black/25 hover:bg-black/40 text-white px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-2 text-sm">
+                    <i data-lucide="log-out" class="w-4 h-4"></i> <span id="whoami" class="hidden sm:inline max-w-[8rem] truncate">Logout</span>
                 </button>
             </div>
         </div>
@@ -763,16 +799,10 @@
     </div>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
 
-        // Environment variables provided by system
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'brac-action-plan';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-        const customToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
-
-        let db, auth, currentUser;
+        // Supabase client + signed-in user (filled in by initApp / startSession)
+        let sb = null, currentUser = null;
         
         // Define initial default state
         window.state = {
@@ -1140,7 +1170,8 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
         // ==== Local Persistence (always-on, works even without Firebase/cloud config) ====
         // This guarantees manual inputs survive a refresh or browser close, independent of
         // whether cloud sync is configured. Cloud sync (if configured) runs in addition to this.
-        const LOCAL_STORAGE_KEY = 'bracActionPlanState_v1';
+        const KEY_PREFIX = 'bracActionPlanState_v1';
+        let LOCAL_STORAGE_KEY = KEY_PREFIX; // becomes per-user after sign-in so shared devices never mix data
 
         function loadDataFromLocalStorage() {
             try {
@@ -1177,100 +1208,158 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
             }
         }
 
-        async function initApp() {
-            // Always load local data first so the form is populated immediately, offline-first.
-            loadDataFromLocalStorage();
-            window.normalizeState();
+        // ==== Supabase auth (User ID + Password) & cloud persistence ====
+        // Supabase signs in with email, so the User ID is mapped to an internal address. Users never see it.
+        const USER_EMAIL_DOMAIN = 'brac-portal.app';
+        const USERNAME_RE = /^[a-z0-9_.-]{3,30}$/;
+        const toEmail = (u) => `${u.trim().toLowerCase()}@${USER_EMAIL_DOMAIN}`;
+        let authMode = 'login';
 
-            if (firebaseConfig) {
-                try {
-                    const app = initializeApp(firebaseConfig);
-                    auth = getAuth(app);
-                    db = getFirestore(app);
-                    
-                    document.getElementById('loadingOverlay').classList.remove('hidden');
+        function setCloudStatus(html) { const s = document.getElementById('cloudStatus'); if (s) { s.innerHTML = html; lucide.createIcons(); } }
+        function showAuth() { document.getElementById('authOverlay').classList.remove('hidden'); lucide.createIcons(); }
+        function authMsg(text, ok) {
+            const m = document.getElementById('authMsg');
+            m.textContent = text || ''; m.className = 'text-sm rounded-lg px-3 py-2 ' + (text ? (ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700') : 'hidden');
+        }
 
-                    if (customToken) {
-                        await signInWithCustomToken(auth, customToken);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-                    
-                    currentUser = auth.currentUser;
-                    await loadDataFromCloud();
-                    document.getElementById('cloudStatus').innerHTML = `<i data-lucide="cloud-check" class="w-3 h-3 text-brand-300"></i> Synced`;
-                } catch (error) {
-                    console.error("Firebase Init Error:", error);
-                    document.getElementById('cloudStatus').innerHTML = `<i data-lucide="cloud-off" class="w-3 h-3 text-rose-400"></i> Offline mode`;
-                } finally {
-                    document.getElementById('loadingOverlay').classList.add('hidden');
+        window.authToggle = function() {
+            authMode = authMode === 'login' ? 'register' : 'login';
+            const reg = authMode === 'register';
+            document.getElementById('authNameWrap').classList.toggle('hidden', !reg);
+            document.getElementById('authSubmitBtn').textContent = reg ? 'Create account' : 'Sign in';
+            document.getElementById('authToggleBtn').textContent = reg ? 'Already registered? Sign in' : 'New user? Create an account';
+            document.getElementById('authPassword').autocomplete = reg ? 'new-password' : 'current-password';
+            authMsg('');
+        };
+
+        window.authSubmit = async function(ev) {
+            ev.preventDefault();
+            const username = document.getElementById('authUserId').value.trim().toLowerCase();
+            const password = document.getElementById('authPassword').value;
+            const fullName = document.getElementById('authFullName').value.trim();
+            if (!USERNAME_RE.test(username)) return authMsg('User ID must be 3-30 characters: letters, numbers, dot, dash or underscore.');
+            if (password.length < 6) return authMsg('Password must be at least 6 characters.');
+            const btn = document.getElementById('authSubmitBtn'); btn.disabled = true;
+            try {
+                let res;
+                if (authMode === 'register') {
+                    res = await sb.auth.signUp({ email: toEmail(username), password, options: { data: { username, full_name: fullName || username } } });
+                    if (!res.error && !res.data.session) { authMsg('Account created but email confirmation is still ON in Supabase. Ask the admin to turn it off (Auth > Providers > Email).'); return; }
+                } else {
+                    res = await sb.auth.signInWithPassword({ email: toEmail(username), password });
                 }
-            } else {
-                console.log("No Firebase config found. Using local browser storage only.");
-                document.getElementById('cloudStatus').innerHTML = `<i data-lucide="hard-drive" class="w-3 h-3 text-brand-200"></i> Saved on this device`;
+                if (res.error) {
+                    const m = res.error.message || '';
+                    return authMsg(/already registered/i.test(m) ? 'This User ID is already taken.' : /invalid login/i.test(m) ? 'Wrong User ID or password.' : m);
+                }
+                document.getElementById('authOverlay').classList.add('hidden');
+                await startSession(res.data.user);
+            } finally { btn.disabled = false; }
+        };
+
+        window.logout = async function() {
+            if (!confirm('Sign out of BRAC Action Plan?')) return;
+            await sb.auth.signOut();
+            location.reload();
+        };
+
+        function applyStateToInputs() {
+            document.getElementById('planMonthInput').value = window.state.planMonth;
+            document.getElementById('inputStaffName').value = window.state.staffName;
+            document.getElementById('inputDesignation').value = window.state.designation;
+            document.getElementById('inputUpazila').value = window.state.upazila;
+            document.getElementById('inputBranch').value = window.state.branch;
+            if (document.getElementById('googleTasksClientId')) {
+                document.getElementById('googleTasksClientId').value = window.state.googleTasksClientId || '';
             }
-            
-            // Initial renders
+        }
+
+        async function initApp() {
+            try {
+                const res = await fetch('/api/config');
+                const cfg = res.ok ? await res.json() : {};
+                if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) throw new Error('Server is missing SUPABASE_URL / SUPABASE_ANON_KEY.');
+                sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+                window.sb = sb;
+            } catch (e) {
+                showAuth(); authMsg('Cannot connect to the server: ' + e.message);
+                return;
+            }
+            const { data: { session } } = await sb.auth.getSession();
+            if (session) await startSession(session.user); else showAuth();
+        }
+
+        async function startSession(user) {
+            currentUser = user; window.currentUser = user;
+            LOCAL_STORAGE_KEY = KEY_PREFIX + '_' + user.id;
+            const uname = user.user_metadata?.username || (user.email || '').split('@')[0];
+            const who = document.getElementById('whoami'); if (who) who.textContent = uname;
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            try {
+                const result = await loadDataFromCloud();           // 'found' | 'none' | 'error'
+                if (result !== 'found') {
+                    let loaded = loadDataFromLocalStorage();
+                    // First login after upgrading: adopt data this browser saved before accounts existed
+                    if (!loaded && localStorage.getItem(KEY_PREFIX)) {
+                        localStorage.setItem(LOCAL_STORAGE_KEY, localStorage.getItem(KEY_PREFIX));
+                        loaded = loadDataFromLocalStorage();
+                    }
+                    window.normalizeState();
+                    if (result === 'none') window.scheduleSave();   // create the user's cloud record
+                }
+                setCloudStatus(result === 'error'
+                    ? `<i data-lucide="cloud-off" class="w-3 h-3 text-rose-400"></i> Offline mode`
+                    : `<i data-lucide="cloud-check" class="w-3 h-3 text-brand-300"></i> Synced`);
+            } finally {
+                document.getElementById('loadingOverlay').classList.add('hidden');
+            }
+            window.normalizeState();
             window.generateCalendar();
             window.renderSetupTab();
             window.renderComponentActivities();
             window.renderYearlyGoalDocument();
             window.syncNotifyUIFromState();
             lucide.createIcons();
+            window.bracReady = true;
+            window.dispatchEvent(new Event('brac:ready'));
         }
 
         async function loadDataFromCloud() {
-            if (!currentUser || !db) return;
+            if (!currentUser || !sb) return 'error';
             try {
-                const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'appData', 'state');
-                const docSnap = await getDoc(docRef);
-                if (docSnap.exists()) {
-                    const loadedState = JSON.parse(docSnap.data().data);
-                    // Merge loaded state with defaults to prevent breaking if schema changed
-                    window.state = { ...window.state, ...loadedState };
-                    window.normalizeState();
-                    
-                    // Update UI inputs with loaded state
-                    document.getElementById('planMonthInput').value = window.state.planMonth;
-                    document.getElementById('inputStaffName').value = window.state.staffName;
-                    document.getElementById('inputDesignation').value = window.state.designation;
-                    document.getElementById('inputUpazila').value = window.state.upazila;
-                    document.getElementById('inputBranch').value = window.state.branch;
-                    if (document.getElementById('googleTasksClientId')) {
-                        document.getElementById('googleTasksClientId').value = window.state.googleTasksClientId || '';
-                    }
-                }
+                const { data, error } = await sb.from('app_state').select('data').eq('user_id', currentUser.id).maybeSingle();
+                if (error) throw error;
+                if (!data || !data.data || !Object.keys(data.data).length) return 'none';
+                // Merge loaded state with defaults to prevent breaking if schema changed
+                window.state = { ...window.state, ...data.data };
+                window.normalizeState();
+                applyStateToInputs();
+                saveDataToLocalStorage();
+                return 'found';
             } catch (error) {
                 console.error("Error loading data:", error);
+                return 'error';
             }
         }
 
         // Global debounce save function attached to window.
         // Always writes to local browser storage immediately (so refresh never loses data),
-        // and additionally syncs to Firebase cloud storage if it's configured.
+        // then syncs to Supabase after a short pause.
         window.scheduleSave = function() {
             saveDataToLocalStorage();
-
-            if (!currentUser || !db) {
-                const status = document.getElementById('cloudStatus');
-                if (status) status.innerHTML = `<i data-lucide="hard-drive" class="w-3 h-3 text-brand-200"></i> Saved on this device`;
-                return;
-            }
-            const status = document.getElementById('cloudStatus');
-            status.innerHTML = `<i data-lucide="refresh-cw" class="w-3 h-3 text-amber-400 animate-spin"></i> Saving...`;
-            
+            if (!currentUser || !sb) return;
+            setCloudStatus(`<i data-lucide="refresh-cw" class="w-3 h-3 text-amber-400 animate-spin"></i> Saving...`);
             clearTimeout(saveTimeout);
             saveTimeout = setTimeout(async () => {
                 try {
                     const dataToSave = { ...window.state };
                     delete dataToSave.calendarDays; // Don't save temporary computed calendar
-                    
-                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'appData', 'state');
-                    await setDoc(docRef, { data: JSON.stringify(dataToSave) });
-                    status.innerHTML = `<i data-lucide="cloud-check" class="w-3 h-3 text-brand-300"></i> Synced`;
+                    const { error } = await sb.from('app_state').upsert({ user_id: currentUser.id, data: dataToSave, updated_at: new Date().toISOString() });
+                    if (error) throw error;
+                    setCloudStatus(`<i data-lucide="cloud-check" class="w-3 h-3 text-brand-300"></i> Synced`);
                 } catch (error) {
                     console.error("Error saving data:", error);
-                    status.innerHTML = `<i data-lucide="alert-circle" class="w-3 h-3 text-rose-400"></i> Save Error`;
+                    setCloudStatus(`<i data-lucide="alert-circle" class="w-3 h-3 text-rose-400"></i> Save Error`);
                 }
             }, 1500); // 1.5 second debounce
         };
@@ -2820,6 +2909,10 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
         // Initialize Application
         initApp();
 
+    </script>
+    <script type="module" src="/assistant.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
     </script>
 </body>
 </html>
