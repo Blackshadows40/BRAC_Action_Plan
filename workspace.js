@@ -4,7 +4,7 @@ import { COMPONENTS, WEEKDAYS, expandRule, resolveInheritance, assignToTimeline 
 const esc = (s = '') => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s, r = document) => r.querySelector(s);
 const ORD = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', last: 'Last' };
-const S = { acts: [], vdos: [], members: [], links: [], docs: [], profile: null, openDocs: new Set(), q: '', preview: null };
+const S = { acts: [], vdos: [], members: [], links: [], docs: [], att: [], profile: null, openDocs: new Set(), openAtt: new Set(), attDate: {}, q: '', preview: null };
 let sb, uid;
 
 // ------------------------------------------------------------------ pure helpers (unit-testable)
@@ -29,15 +29,50 @@ export function normalizeTable(m) {
   const get = (r, k) => map[k] === undefined || map[k] >= r.length ? '' : String(r[map[k]] ?? '').trim();
   return (hasHead ? m.slice(1) : m).map(r => ({ topic: get(r, 'topic'), module: get(r, 'module'), duration: get(r, 'duration'), audience: get(r, 'audience'), date: /^\d{4}-\d{2}-\d{2}$/.test(get(r, 'date')) ? get(r, 'date') : '' })).filter(r => r.topic);
 }
-const MHEAD = { vdo: /vdo/i, name: /name/i, member_code: /id|code/i, phone: /phone|mobile/i, village: /village|union|ward/i };
+export const WEALTH = ['Ultra Poor', 'Poor', 'Sufficient'];
+export const MTYPES = ['General', 'VDO Leader', 'VDO Secretary', 'VDO Accountant', 'VDO Sadasya Sachib'];
+const p2 = (n) => String(n).padStart(2, '0');
+/** Accepts YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY or an Excel serial number. Returns YYYY-MM-DD or ''. */
+export function parseDob(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (typeof v === 'number' && v > 20000) return new Date(Date.UTC(1899, 11, 30) + v * 864e5).toISOString().slice(0, 10);
+  const s = String(v).trim(); let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return `${m[1]}-${p2(m[2])}-${p2(m[3])}`;
+  m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m ? `${m[3]}-${p2(m[2])}-${p2(m[1])}` : '';
+}
+export function calcAge(dob, today = new Date()) {
+  if (!dob) return null; const [y, m, d] = dob.split('-').map(Number);
+  let a = today.getFullYear() - y; if (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) a--;
+  return a >= 0 ? a : null;
+}
+/** Youth indicator: age 18 or more and below 35. */
+export const isYouth = (dob, today) => { const a = calcAge(dob, today); return a !== null && a >= 18 && a < 35; };
+export const normWealth = (v) => { v = String(v ?? '').trim(); return !v ? '' : /ultra/i.test(v) ? 'Ultra Poor' : /poor/i.test(v) ? 'Poor' : /suff|sach|solv/i.test(v) ? 'Sufficient' : null; };
+export const normType = (v) => { v = String(v ?? '').trim(); return !v || /general/i.test(v) ? 'General' : /sadas|member.?sec|sachib/i.test(v) ? 'VDO Sadasya Sachib' : /leader/i.test(v) ? 'VDO Leader' : /secret/i.test(v) ? 'VDO Secretary' : /account/i.test(v) ? 'VDO Accountant' : null; };
+export const validNid = (v) => !v || /^(\d{10}|\d{13}|\d{17})$/.test(String(v).replace(/\s/g, ''));
+export const validMobile = (v) => !v || /^(\+?88)?01[3-9]\d{8}$/.test(String(v).replace(/[\s-]/g, ''));
+const MKEYS = [['guardian_nid', /(husband|father|guardian).*nid/i], ['guardian_phone', /(husband|father|guardian).*(mobile|phone)/i], ['guardian_name', /(husband|father|guardian)/i],
+  ['nid', /nid|national/i], ['phone', /mobile|phone/i], ['dob', /birth|dob/i], ['pra_number', /pra/i], ['household_number', /house/i],
+  ['wealth_category', /sach|wealth|poor/i], ['member_type', /member type|type|role/i], ['vdo', /vdo/i], ['name', /name/i]];
+export const MEMBER_HEADERS = ['VDO', 'Member Name', 'Member NID', 'Date of Birth', 'Mobile Number', 'Youth', 'Husband/Father Name', 'Husband/Father NID', 'Husband/Father Mobile', 'PRA Number', 'Household Number', 'Sachchalatar Dhoron', 'Member Type'];
 export function normalizeMembers(m, existing = []) {
   m = m.filter(r => r.some(c => String(c ?? '').trim())); if (!m.length) return [];
-  const map = {}; m[0].forEach((h, i) => { for (const k of ['member_code', 'phone', 'vdo', 'village', 'name']) if (map[k] === undefined && MHEAD[k].test(String(h))) { map[k] = i; break; } });
+  const map = {}; m[0].forEach((h, i) => { for (const [k, re] of MKEYS) if (map[k] === undefined && re.test(String(h))) { map[k] = i; break; } });
   if (map.name === undefined) return [];
-  const key = (x) => [x.vdo, x.name, x.member_code, x.phone].map(v => String(v || '').trim().toLowerCase()).join('|');
-  const seen = new Set(existing.map(key));
-  return m.slice(1).map(r => { const g = (k) => map[k] === undefined ? '' : String(r[map[k]] ?? '').trim(); const x = { vdo: g('vdo'), name: g('name'), member_code: g('member_code'), phone: g('phone'), village: g('village') };
-    x.problem = !x.name ? 'Missing name' : !x.vdo ? 'Missing VDO' : seen.has(key(x)) ? 'Duplicate' : ''; if (!x.problem) seen.add(key(x)); return x; });
+  const key = (x) => [x.vdo, x.name, x.nid, x.phone].map(v => String(v || '').trim().toLowerCase()).join('|'), seen = new Set(existing.map(key));
+  return m.slice(1).map(r => {
+    const g = (k) => map[k] === undefined ? '' : String(r[map[k]] ?? '').trim(), raw = (k) => map[k] === undefined ? '' : r[map[k]];
+    const x = { vdo: g('vdo'), name: g('name'), nid: g('nid'), dob: parseDob(raw('dob')), phone: g('phone'), guardian_name: g('guardian_name'), guardian_nid: g('guardian_nid'), guardian_phone: g('guardian_phone'),
+      pra_number: g('pra_number'), household_number: g('household_number'), wealth_category: normWealth(g('wealth_category')), member_type: normType(g('member_type')) };
+    x.problem = !x.name ? 'Missing name' : !x.vdo ? 'Missing VDO' : g('dob') && !x.dob ? 'Unreadable date of birth' : x.wealth_category === null ? 'Unknown Sachchalatar Dhoron' : x.member_type === null ? 'Unknown member type'
+      : !validNid(x.nid) || !validNid(x.guardian_nid) ? 'Invalid NID' : !validMobile(x.phone) || !validMobile(x.guardian_phone) ? 'Invalid mobile' : seen.has(key(x)) ? 'Duplicate' : '';
+    if (!x.problem) seen.add(key(x)); return x;
+  });
+}
+/** Attendance for one activity: sessions held (distinct dates recorded) and each member's present count. */
+export function attendanceStats(rows, activityId) {
+  const r = rows.filter(x => x.activity_id === activityId), held = new Set(r.map(x => x.session_date)).size, per = {};
+  r.forEach(x => { if (x.status === 'present') per[x.member_id] = (per[x.member_id] || 0) + 1; });
+  return { held, per };
 }
 export const describeRule = (r) => !r ? '—' : r.mode === 'weekday' ? (r.ordinals?.length ? r.ordinals.map(o => ORD[o]).join(' & ') + ' ' + WEEKDAYS[r.weekday] : `Every ${WEEKDAYS[r.weekday]}`) : `Every ${r.every} ${r.count === 'field' ? 'field ' : ''}days`;
 /** Dates for an activity's schedule, rolling across months until `n` dates are found. */
@@ -63,8 +98,8 @@ const planMonth = () => window.state?.planMonth || new Date().toISOString().slic
 
 // ------------------------------------------------------------------ data
 async function loadAll() {
-  const [a, v, m, l, d] = await Promise.all(['component_activities', 'vdos', 'vdo_members', 'activity_members', 'activity_documents'].map(t => sb.from(t).select('*').order('created_at')));
-  S.acts = (a.data || []).sort((x, y) => x.sequence - y.sequence); S.vdos = v.data || []; S.members = m.data || []; S.links = l.data || []; S.docs = d.data || [];
+  const [a, v, m, l, d, at] = await Promise.all(['component_activities', 'vdos', 'vdo_members', 'activity_members', 'activity_documents', 'attendance'].map(t => sb.from(t).select('*').order('created_at')));
+  S.acts = (a.data || []).sort((x, y) => x.sequence - y.sequence); S.vdos = v.data || []; S.members = m.data || []; S.links = l.data || []; S.docs = d.data || []; S.att = at.data || [];
   render();
 }
 async function loadProfile() {
@@ -114,9 +149,28 @@ function actCard(a, resolved) {
       <div class="text-xs text-slate-500 mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5"><span>VDO: <b>${esc(a.vdo || '—')}</b></span><span>Place: <b>${esc(a.place || '—')}</b></span>
       <span>Spot: <b>${esc(resolved.spotEffective || '—')}</b> ${badge(spotSrc)}</span><span>Schedule: <b>${esc(describeRule(rule))}</b> ${badge(schedSrc)}</span></div>
       ${next ? `<div class="text-[11px] text-slate-400 mt-1">Next: ${next}</div>` : ''}</div>
-      <div class="flex flex-col gap-1 text-[11px]"><button data-a="edit" class="${btn} bg-slate-100">Edit</button><button data-a="docs" class="${btn} bg-slate-100">Docs (${docs.length})</button><button data-a="del" class="text-rose-600">Delete</button></div></div>
-    <div class="text-[11px] text-slate-500 mt-1">👥 ${mem} member${mem === 1 ? '' : 's'}</div>
-    ${S.openDocs.has(a.id) ? docsPanel(a, docs) : ''}</div>`;
+      <div class="flex flex-col gap-1 text-[11px]"><button data-a="edit" class="${btn} bg-slate-100">Edit</button><button data-a="att" class="${btn} bg-slate-100">Attendance</button><button data-a="docs" class="${btn} bg-slate-100">Docs (${docs.length})</button><button data-a="del" class="text-rose-600">Delete</button></div></div>
+    <div class="text-[11px] text-slate-500 mt-1">👥 ${mem} member${mem === 1 ? '' : 's'} · ${attSummary(a)}</div>
+    ${S.openAtt.has(a.id) ? attPanel(a, rule) : ''}${S.openDocs.has(a.id) ? docsPanel(a, docs) : ''}</div>`;
+}
+const today = () => new Date().toISOString().slice(0, 10);
+const linkedMembers = (a) => S.links.filter(l => l.activity_id === a.id).map(l => S.members.find(m => m.id === l.member_id)).filter(Boolean);
+function attSummary(a) {
+  const { held, per } = attendanceStats(S.att, a.id), n = linkedMembers(a).length;
+  if (!held || !n) return 'no attendance yet';
+  const present = Object.values(per).reduce((x, y) => x + y, 0); return `${Math.round(present / (held * n) * 100)}% attendance over ${held} session${held > 1 ? 's' : ''}`;
+}
+function attPanel(a, rule) {
+  const sched = rule ? timelineDates(rule, planMonth(), 8) : [], past = sched.filter(d => d <= today()).at(-1);
+  const date = S.attDate[a.id] || (sched.includes(today()) ? today() : past || sched[0] || today());
+  const mems = linkedMembers(a), { held, per } = attendanceStats(S.att, a.id);
+  const rec = (mid) => S.att.find(r => r.activity_id === a.id && r.member_id === mid && r.session_date === date);
+  return `<div class="mt-3 border-t pt-3" data-attpanel="${a.id}"><div class="flex flex-wrap items-center gap-2 text-xs"><b>Attendance</b><input type="date" data-a="attdate" value="${date}" class="border rounded-lg px-2 py-1">
+    ${sched.slice(0, 6).map(d => `<button data-a="attpick" data-v="${d}" class="${btn} ${d === date ? 'bg-brand-600 text-white' : 'bg-slate-100'} !px-2 !py-1">${d.slice(5)}</button>`).join('')}</div>
+    ${mems.length ? `<table class="w-full text-xs mt-2"><thead class="bg-slate-50"><tr><th class="p-1 text-left">Member</th><th>Present on ${date}</th><th>Overall</th></tr></thead><tbody>
+      ${mems.map(m => `<tr class="border-t"><td class="p-1">${esc(m.name)}</td><td class="text-center"><input type="checkbox" data-mem="${m.id}" ${rec(m.id)?.status === 'present' ? 'checked' : ''}></td><td class="text-center">${held ? Math.round((per[m.id] || 0) / held * 100) + '% (' + (per[m.id] || 0) + '/' + held + ')' : '—'}</td></tr>`).join('')}</tbody></table>
+      <div class="mt-2 flex gap-2"><button data-a="attall" class="${btn} bg-slate-100">Mark all present</button><button data-a="attsave" class="${btn} bg-emerald-600 text-white">Save attendance</button></div>`
+      : '<div class="text-xs text-amber-700 bg-amber-50 rounded-lg p-2 mt-2">No members assigned to this activity yet. Use Edit to assign members.</div>'}</div>`;
 }
 function docsPanel(a, docs) {
   return `<div class="mt-3 border-t pt-3"><label class="${btn} bg-brand-600 text-white cursor-pointer inline-block">Upload Activity Document<input data-a="upload" type="file" accept=".pdf,.docx,.xlsx,.csv" class="hidden"></label>
@@ -125,15 +179,17 @@ function docsPanel(a, docs) {
       <div class="overflow-x-auto mt-1"><table class="w-full text-[11px] border"><thead class="bg-slate-50"><tr>${['Topic', 'Module/Session', 'Duration', 'Target VDO/Audience', 'Date'].map(h => `<th class="p-1 text-left border">${h}</th>`).join('')}</tr></thead>
       <tbody>${d.rows.map((r, i) => `<tr>${['topic', 'module', 'duration', 'audience'].map(k => `<td class="border"><input data-cell="${i}:${k}" value="${esc(r[k])}" class="w-full px-1 py-1 outline-none"></td>`).join('')}<td class="border"><input type="date" data-cell="${i}:date" value="${esc(r.date)}" class="px-1 py-1 outline-none"></td></tr>`).join('')}</tbody></table></div></div>`).join('')}</div>`;
 }
+const memAtt = (id) => { const r = S.att.filter(x => x.member_id === id), p = r.filter(x => x.status === 'present').length; return r.length ? `${Math.round(p / r.length * 100)}% (${p}/${r.length})` : '—'; };
+const youthCell = (m) => { const a = calcAge(m.dob); return a === null ? '<span class="text-slate-300">—</span>' : isYouth(m.dob) ? `<span class="text-emerald-600 font-semibold">${a}y · Youth</span>` : `<span class="text-slate-500">${a}y · No</span>`; };
 function vdoSection() {
-  const q = S.q.toLowerCase(), list = S.members.filter(m => !q || [m.name, m.vdo, m.member_code, m.phone].some(v => String(v || '').toLowerCase().includes(q)));
+  const q = S.q.toLowerCase(), list = S.members.filter(m => !q || [m.name, m.vdo, m.nid, m.phone, m.pra_number, m.household_number].some(v => String(v || '').toLowerCase().includes(q)));
   return `<section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"><div class="flex flex-wrap items-center gap-2 mb-3"><h3 class="font-bold text-slate-800 flex-1">VDO Member Directory <span class="text-xs font-normal text-slate-400">(GE&amp;WE VDO master pool · ${S.vdos.length} VDOs · ${S.members.length} members)</span></h3>
     <button data-a="newvdo" class="${btn} bg-brand-600 text-white">+ Create VDO</button><button data-a="newmember" class="${btn} bg-brand-600 text-white">+ Add Member</button>
-    <label class="${btn} bg-slate-100 cursor-pointer">Import CSV/Excel<input data-a="import" type="file" accept=".csv,.xlsx" class="hidden"></label><button data-a="export" class="${btn} bg-slate-100">Export</button><button data-a="template" class="${btn} bg-slate-100">Template</button></div>
+    <label class="${btn} bg-slate-100 cursor-pointer">Import CSV/Excel<input data-a="import" type="file" accept=".csv,.xlsx" class="hidden"></label><button data-a="export" class="${btn} bg-slate-100">Export members</button><button data-a="exportatt" class="${btn} bg-slate-100">Export attendance</button><button data-a="template" class="${btn} bg-slate-100">Template</button></div>
     ${S.preview ? previewPanel() : ''}
-    <input data-a="search" value="${esc(S.q)}" placeholder="Search name, VDO, ID or phone…" class="${inp} mb-2">
-    <div class="max-h-72 overflow-auto"><table class="w-full text-xs"><thead class="bg-slate-50 sticky top-0"><tr><th class="p-1.5 text-left">Name</th><th class="text-left">VDO</th><th class="text-left">ID</th><th class="text-left">Phone</th><th></th></tr></thead>
-    <tbody>${list.map(m => `<tr class="border-t" data-mid="${m.id}"><td class="p-1.5">${esc(m.name)}</td><td>${esc(m.vdo)}</td><td>${esc(m.member_code || '')}</td><td>${esc(m.phone || '')}</td><td><button data-a="delmember" class="text-rose-600">✕</button></td></tr>`).join('') || `<tr><td colspan="5" class="text-center text-slate-400 py-6">No members yet. Create a VDO, then add members or import a file.</td></tr>`}</tbody></table></div></section>`;
+    <input data-a="search" value="${esc(S.q)}" placeholder="Search name, VDO, NID, mobile, PRA or household…" class="${inp} mb-2">
+    <div class="max-h-96 overflow-auto"><table class="w-full text-xs whitespace-nowrap"><thead class="bg-slate-50 sticky top-0"><tr>${['Member', 'VDO', 'Age / Youth', 'Sachchalatar Dhoron', 'Mobile', 'PRA', 'Household', 'Attendance', ''].map(h => `<th class="p-1.5 text-left">${h}</th>`).join('')}</tr></thead>
+    <tbody>${list.map(m => `<tr class="border-t" data-mid="${m.id}"><td class="p-1.5"><b>${esc(m.name)}</b>${m.member_type && m.member_type !== 'General' ? ` <span class="text-[9px] bg-brand-100 text-brand-700 rounded-full px-1.5 py-0.5">${esc(m.member_type)}</span>` : ''}</td><td>${esc(m.vdo)}</td><td>${youthCell(m)}</td><td>${esc(m.wealth_category || '—')}</td><td>${esc(m.phone || '')}</td><td>${esc(m.pra_number || '')}</td><td>${esc(m.household_number || '')}</td><td>${memAtt(m.id)}</td><td><button data-a="editmember" class="text-brand-600 mr-2">Edit</button><button data-a="delmember" class="text-rose-600">✕</button></td></tr>`).join('') || `<tr><td colspan="9" class="text-center text-slate-400 py-6">No members yet. Create a VDO, then add members or import a file.</td></tr>`}</tbody></table></div></section>`;
 }
 const previewPanel = () => `<div class="border border-amber-300 bg-amber-50 rounded-xl p-3 mb-3 text-xs"><b>Import preview</b> · ${S.preview.filter(r => !r.problem).length} ready, ${S.preview.filter(r => r.problem).length} skipped
   <div class="max-h-40 overflow-auto mt-2">${S.preview.map(r => `<div class="${r.problem ? 'text-rose-600' : ''}">${esc(r.name)} · ${esc(r.vdo)} ${r.problem ? '— ' + r.problem : ''}</div>`).join('')}</div>
@@ -190,13 +246,29 @@ function vdoDrawer() {
   $('form', d).onsubmit = async (e) => { e.preventDefault(); const row = Object.fromEntries(new FormData(e.target)); const { error } = await sb.from('vdos').insert(row);
     if (error) return toast(/duplicate/i.test(error.message) ? 'A VDO with this name already exists' : error.message, true); closeDrawer(); await loadAll(); toast('VDO created'); };
 }
-function memberDrawer() {
-  const d = drawer(`${head('Add member')}<form class="space-y-3"><div><label class="${lab}">Full name *</label><input name="name" required class="${inp}"></div>
-    <div><label class="${lab}">VDO *</label><select name="vdo" required class="${inp}"><option value="">Choose…</option>${opts(S.vdos.map(v => v.name))}</select></div>
-    <div class="grid grid-cols-2 gap-2"><div><label class="${lab}">Member ID</label><input name="member_code" class="${inp}"></div><div><label class="${lab}">Phone</label><input name="phone" class="${inp}"></div></div>
-    <div><label class="${lab}">Village</label><input name="village" class="${inp}"></div><button class="${btn} bg-brand-600 text-white w-full py-2.5">Add member</button></form>`);
-  $('form', d).onsubmit = async (e) => { e.preventDefault(); const row = Object.fromEntries(new FormData(e.target)); Object.keys(row).forEach(k => row[k] = row[k].trim() || null);
-    const { error } = await sb.from('vdo_members').insert(row); if (error) return toast(/duplicate/i.test(error.message) ? 'This member already exists in that VDO' : error.message, true); closeDrawer(); await loadAll(); toast('Member added'); };
+function memberDrawer(m) {
+  const edit = !!m, v = (k) => esc(m?.[k] || ''), fld = (k, l, t = 'text', extra = '') => `<div><label class="${lab}">${l}</label><input name="${k}" type="${t}" value="${v(k)}" ${extra} class="${inp}"></div>`;
+  const d = drawer(`${head(edit ? 'Edit member' : 'Add member')}<form class="space-y-3">
+    <div><label class="${lab}">VDO *</label><select name="vdo" required class="${inp}"><option value="">Choose…</option>${opts(S.vdos.map(x => x.name), m?.vdo)}</select></div>
+    ${fld('name', '1 · Member name *', 'text', 'required')}${fld('nid', '2 · Member NID number', 'text', 'inputmode="numeric" placeholder="10, 13 or 17 digits"')}
+    ${fld('dob', '3 · Date of birth', 'date')}${fld('phone', '4 · Mobile number', 'tel', 'placeholder="01XXXXXXXXX"')}
+    <div><label class="${lab}">5 · Youth indicator (age 18 to under 35)</label><div id="youthOut" class="rounded-lg bg-slate-50 border px-3 py-2 text-sm"></div></div>
+    ${fld('guardian_name', '6 · Husband / Father name')}${fld('guardian_nid', '7 · Husband / Father NID number', 'text', 'inputmode="numeric"')}${fld('guardian_phone', '8 · Husband / Father mobile', 'tel')}
+    ${fld('pra_number', '9 · PRA number')}${fld('household_number', '10 · Household number')}
+    <div><label class="${lab}">11 · Sachchalatar Dhoron</label><select name="wealth_category" class="${inp}"><option value="">Select…</option>${opts(WEALTH, m?.wealth_category)}</select></div>
+    <div><label class="${lab}">12 · Member type</label><select name="member_type" class="${inp}">${opts(MTYPES, m?.member_type || 'General')}</select></div>
+    <button class="${btn} bg-brand-600 text-white w-full py-2.5">${edit ? 'Save changes' : 'Add member'}</button></form>`);
+  const f = $('form', d), youth = () => { const dob = f.elements.dob.value, a = calcAge(dob); $('#youthOut', d).innerHTML = a === null ? '<span class="text-slate-400">Enter date of birth</span>' : `Age ${a} · <b class="${isYouth(dob) ? 'text-emerald-600' : 'text-slate-600'}">${isYouth(dob) ? 'Youth: Yes' : 'Youth: No'}</b>`; };
+  f.elements.dob.onchange = youth; youth();
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const row = Object.fromEntries(new FormData(f)); Object.keys(row).forEach(k => row[k] = String(row[k]).trim() || null); row.member_type ||= 'General';
+    if (row.dob && (row.dob > today() || calcAge(row.dob) === null)) return toast('Date of birth cannot be in the future', true);
+    if (!validNid(row.nid) || !validNid(row.guardian_nid)) return toast('NID must be 10, 13 or 17 digits', true);
+    if (!validMobile(row.phone) || !validMobile(row.guardian_phone)) return toast('Enter valid Bangladesh mobile numbers', true);
+    const { error } = edit ? await sb.from('vdo_members').update(row).eq('id', m.id) : await sb.from('vdo_members').insert(row);
+    if (error) return toast(/duplicate/i.test(error.message) ? 'This member already exists in that VDO' : error.message, true);
+    closeDrawer(); await loadAll(); toast(edit ? 'Member updated' : 'Member added');
+  };
 }
 
 // ------------------------------------------------------------------ file parsing
@@ -243,19 +315,31 @@ async function onClick(e) {
   if (act === 'dl') { const d = S.docs.find(x => x.id === did); return download(d.file_name.replace(/\.\w+$/, '') + '.csv', toCsv([['Topic', 'Module/Session', 'Duration', 'Target VDO/Audience', 'Date'], ...d.rows.map(r => [r.topic, r.module, r.duration, r.audience, r.date])])); }
   if (act === 'newvdo') return vdoDrawer();
   if (act === 'newmember') return S.vdos.length ? memberDrawer() : (toast('Create a VDO first', true), vdoDrawer());
+  if (act === 'editmember') return memberDrawer(S.members.find(x => x.id === t.closest('[data-mid]').dataset.mid));
   if (act === 'delmember') { await sb.from('vdo_members').delete().eq('id', t.closest('[data-mid]').dataset.mid); return loadAll(); }
-  if (act === 'export') return download('vdo_members.csv', toCsv([['VDO', 'Name', 'Member ID', 'Phone', 'Village'], ...S.members.map(m => [m.vdo, m.name, m.member_code, m.phone, m.village])]));
-  if (act === 'template') return download('vdo_members_template.csv', toCsv([['VDO', 'Name', 'Member ID', 'Phone', 'Village']]));
+  if (act === 'export') return download('vdo_members.csv', toCsv([MEMBER_HEADERS, ...S.members.map(m => [m.vdo, m.name, m.nid, m.dob, m.phone, isYouth(m.dob) ? 'Yes' : m.dob ? 'No' : '', m.guardian_name, m.guardian_nid, m.guardian_phone, m.pra_number, m.household_number, m.wealth_category, m.member_type])]));
+  if (act === 'template') return download('vdo_members_template.csv', toCsv([MEMBER_HEADERS.filter(h => h !== 'Youth')]));
+  if (act === 'exportatt') return download('attendance_all_activities.csv', toCsv([['Component', 'Activity', 'Date', 'VDO', 'Member', 'Status'], ...S.att.map(r => { const a = S.acts.find(x => x.id === r.activity_id) || {}, m = S.members.find(x => x.id === r.member_id) || {}; return [a.component, a.name, r.session_date, m.vdo, m.name, r.status]; }).sort((x, y) => String(x[0] + x[1] + x[2]).localeCompare(y[0] + y[1] + y[2]))]));
+  if (act === 'att') { S.openAtt.has(aid) ? S.openAtt.delete(aid) : S.openAtt.add(aid); return render(); }
+  if (act === 'attpick') { S.attDate[aid] = t.dataset.v; return render(); }
+  if (act === 'attall') { t.closest('[data-attpanel]').querySelectorAll('[data-mem]').forEach(c => c.checked = true); return; }
+  if (act === 'attsave') {
+    const panel = t.closest('[data-attpanel]'), date = $('[data-a="attdate"]', panel).value; if (!date) return toast('Choose a session date', true);
+    const rows = [...panel.querySelectorAll('[data-mem]')].map(c => ({ activity_id: aid, member_id: c.dataset.mem, session_date: date, status: c.checked ? 'present' : 'absent' }));
+    const { error } = await sb.from('attendance').upsert(rows, { onConflict: 'activity_id,member_id,session_date' });
+    if (error) return toast(error.message, true); S.attDate[aid] = date; await loadAll(); return toast(`Attendance saved for ${date}`);
+  }
   if (act === 'cancelprev') { S.preview = null; return render(); }
   if (act === 'commit') {
     const ok = S.preview.filter(r => !r.problem), vd = [...new Set(ok.map(r => r.vdo))].filter(n => !S.vdos.some(v => v.name.toLowerCase() === n.toLowerCase()));
     if (vd.length) await sb.from('vdos').insert(vd.map(name => ({ name })));
-    const { error } = await sb.from('vdo_members').insert(ok.map(({ problem, ...r }) => ({ ...r, member_code: r.member_code || null, phone: r.phone || null, village: r.village || null })));
+    const { error } = await sb.from('vdo_members').insert(ok.map(({ problem, ...r }) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === '' ? null : v]))));
     S.preview = null; if (error) toast(error.message, true); else toast(`${ok.length} members imported`); return loadAll();
   }
 }
 async function onChange(e) {
   const t = e.target;
+  if (t.dataset.a === 'attdate') { S.attDate[t.closest('[data-aid]').dataset.aid] = t.value; return render(); }
   if (t.dataset.a === 'upload') { const f = t.files[0]; t.value = ''; if (f) uploadDoc(t.closest('[data-aid]').dataset.aid, f); return; }
   if (t.dataset.a === 'import') { const f = t.files[0]; t.value = ''; if (!f) return; try { S.preview = normalizeMembers(await fileToMatrix(f), S.members); if (!S.preview.length) { S.preview = null; return toast('No member rows found. Use the template: VDO, Name, Member ID, Phone, Village.', true); } render(); } catch (err) { toast(err.message, true); } return; }
   if (t.dataset.cell) {
@@ -278,4 +362,4 @@ function start() {
   $('#tab-content-workspace').addEventListener('input', (e) => { if (e.target.dataset.a === 'search') { S.q = e.target.value; const p = e.target.selectionStart; render(); const n = $('[data-a="search"]'); n.focus(); n.setSelectionRange(p, p); } });
   window.lucide?.createIcons(); loadProfile(); loadAll();
 }
-if (typeof window !== 'undefined') { window.bracWorkspace = { parseCsv, normalizeTable, normalizeMembers, describeRule, timelineDates }; if (window.bracReady) start(); else window.addEventListener('brac:ready', start, { once: true }); }
+if (typeof window !== 'undefined') { window.bracWorkspace = { parseCsv, normalizeTable, normalizeMembers, describeRule, timelineDates, calcAge, isYouth, parseDob, attendanceStats }; if (window.bracReady) start(); else window.addEventListener('brac:ready', start, { once: true }); }
