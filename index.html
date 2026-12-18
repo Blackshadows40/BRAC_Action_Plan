@@ -40,9 +40,6 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- SheetJS: parses uploaded .xlsx/.xls files so dated topics and SMART goal targets can be auto-extracted -->
     <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <!-- Google API Client & Identity Services (for optional Google Tasks sync) -->
-    <script src="https://apis.google.com/js/api.js" async defer></script>
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <meta name="theme-color" content="#EB008D">
     <link rel="manifest" href="/manifest.webmanifest">
@@ -277,7 +274,7 @@
                 <i data-lucide="target" class="w-4 h-4"></i> SMART Goals
             </button>
             <button onclick="switchTab('setup')" id="tab-btn-setup" class="shrink-0 px-3 sm:px-6 py-3.5 sm:py-4 font-medium text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap text-slate-500 hover:bg-white hover:text-brand-600 cursor-pointer border-b-2 border-transparent">
-                <i data-lucide="settings" class="w-4 h-4"></i> Rules & Logic
+                <i data-lucide="settings" class="w-4 h-4"></i> CadenceFlow™
             </button>
         </div>
 
@@ -514,7 +511,7 @@
             <div id="tab-content-setup" class="tab-content hidden max-w-5xl mx-auto space-y-6 print:hidden">
                 <div class="flex justify-between items-center border-b border-slate-200 pb-4">
                     <div>
-                        <h2 class="text-xl font-bold text-slate-800">Rules & Logic Customization</h2>
+                        <h2 class="text-xl font-bold text-slate-800">CadenceFlow™ Customization</h2>
                         <p class="text-sm text-slate-500">Manage credentials, weekly rotation, and activity locations.</p>
                     </div>
                     <button onclick="saveAndRegenerate()" class="bg-brand-600 text-white px-5 py-2 rounded-lg hover:bg-brand-700 transition-colors shadow-sm font-medium flex items-center gap-2 text-sm cursor-pointer">
@@ -587,16 +584,6 @@
                             </div>
                         </section>
 
-                        <!-- Google Tasks Sync Configuration -->
-                        <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                            <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
-                                <i data-lucide="list-checks" class="w-4 h-4 text-brand-600"></i> Google Tasks Sync
-                            </h3>
-                            <p class="text-xs text-slate-500 mb-3">Links the <strong>Details Action Plan</strong> tab to Google Tasks. Requires a Google Cloud OAuth Client ID (see instructions on the Details Action Plan tab). Paste it here once.</p>
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Google OAuth Client ID</label>
-                            <input type="text" id="googleTasksClientId" placeholder="xxxxxxxx.apps.googleusercontent.com" oninput="state.googleTasksClientId = this.value; scheduleSave();" class="w-full border border-slate-300 rounded p-2 text-sm outline-none bg-slate-50"/>
-                        </section>
-
                         <!-- Activity Locations Configuration -->
                         <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                             <h3 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
@@ -639,28 +626,7 @@
                         <h2 class="text-xl font-bold text-slate-800">Details Action Plan & Overrides</h2>
                         <p class="text-sm text-slate-500">Comprehensive view of all planned activities, official assignments, and training schedules.</p>
                     </div>
-                    <div class="flex gap-2 items-center shrink-0">
-                        <span id="googleTasksStatus" class="text-xs text-slate-400 italic">Google Tasks: not connected</span>
-                        <button onclick="connectGoogleTasks()" class="bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5">
-                            <i data-lucide="link" class="w-3.5 h-3.5"></i> Connect
-                        </button>
-                        <button onclick="syncDetailsActionPlanToGoogleTasks()" class="bg-brand-600 text-white hover:bg-brand-700 px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5">
-                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sync to Google Tasks
-                        </button>
-                    </div>
                 </div>
-
-                <details class="bg-blue-50 border border-blue-100 rounded-xl p-4 text-xs text-blue-900">
-                    <summary class="font-bold cursor-pointer">How to connect Google Tasks (one-time setup)</summary>
-                    <ol class="list-decimal pl-4 mt-2 space-y-1">
-                        <li>In <a href="https://console.cloud.google.com/" target="_blank" class="underline">Google Cloud Console</a>, create a project and enable the <strong>Google Tasks API</strong>.</li>
-                        <li>Under "OAuth consent screen", configure it (External is fine for personal use) and add your own Google account as a test user.</li>
-                        <li>Under "Credentials", create an <strong>OAuth Client ID</strong> of type "Web application". Add the exact URL where this page is hosted (e.g. <code>https://yourname.github.io</code>) as an "Authorized JavaScript origin".</li>
-                        <li class="text-blue-700">Note: Google OAuth does <strong>not</strong> work when this file is opened directly (<code>file://...</code>). Host it somewhere with a real https:// address (GitHub Pages, Netlify, or a local web server) for Connect to work.</li>
-                        <li>Copy the generated Client ID and paste it into <strong>Rules & Logic → Google Tasks Sync</strong>.</li>
-                        <li>Come back here, click <strong>Connect</strong>, sign in, then click <strong>Sync to Google Tasks</strong> any time you want your plan pushed as tasks.</li>
-                    </ol>
-                </details>
 
                 <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
                     <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
@@ -830,7 +796,7 @@
                 "Operational Meeting": ["Office"],
                 "Training & Official Work": ["Head Office"]
             },
-            // Component-Wise Activity Management (Rules & Logic tab).
+            // Component-Wise Activity Management (CadenceFlow™ tab).
             // Shape: { AFS: [{ id, name, files: [{name,type,dataUrl}] }], UPG: [...], ... }
             componentActivities: {
                 "AFS": [], "UPG": [], "Education": [], "Health": [], "SDP": [], "WASH": [], "GE&WE": []
@@ -848,9 +814,6 @@
             dailyReports: {}, // Stores tracker data keyed by date
             calendarDays: [], // Temporary calculated data
             smartGoals: {}, // Stores per-subtask progress: { [subtaskId]: { target, achieved, monthlyAchieved, cycles: [{target, achieved, completedOn}] } }
-            googleTasksClientId: '', // User-supplied OAuth 2.0 Web Client ID from Google Cloud Console
-            googleTasksListId: null, // Google Tasks tasklist id used for "BRAC Details Action Plan"
-            googleTasksSyncMap: {} // Maps "dateStr_half" -> Google Task id, so re-sync updates instead of duplicating
         };
 
         const FIXED_COMPONENTS = ['AFS', 'UPG', 'Education', 'Health', 'SDP', 'WASH', 'GE&WE'];
@@ -1186,9 +1149,6 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 document.getElementById('inputDesignation').value = window.state.designation;
                 document.getElementById('inputUpazila').value = window.state.upazila;
                 document.getElementById('inputBranch').value = window.state.branch;
-                if (document.getElementById('googleTasksClientId')) {
-                    document.getElementById('googleTasksClientId').value = window.state.googleTasksClientId || '';
-                }
                 return true;
             } catch (error) {
                 console.error("Error loading data from local storage:", error);
@@ -1269,9 +1229,6 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
             document.getElementById('inputDesignation').value = window.state.designation;
             document.getElementById('inputUpazila').value = window.state.upazila;
             document.getElementById('inputBranch').value = window.state.branch;
-            if (document.getElementById('googleTasksClientId')) {
-                document.getElementById('googleTasksClientId').value = window.state.googleTasksClientId || '';
-            }
         }
 
         async function initApp() {
@@ -1387,7 +1344,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
             window.scheduleSave();
         };
 
-        // ==== Component-Wise Activity Management (Rules & Logic tab) ====
+        // ==== Component-Wise Activity Management (CadenceFlow™ tab) ====
         window.switchComponentTab = function(comp) {
             window.activeComponent = comp;
             window.renderComponentActivities();
@@ -1903,12 +1860,17 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 let isWorkingDay = dayOfWeek >= 0 && dayOfWeek <= 4; 
 
                 // Day-wise 1st/2nd half activities now support multiple selections (multi-select
-                // control in Rules & Logic), so these are arrays of activity names.
+                // control in CadenceFlow™), so these are arrays of activity names.
                 let firstHalfList = window.toArr(activities.firstHalf);
                 let secondHalfList = window.toArr(activities.secondHalf);
 
                 if (isWorkingDay) {
                     if (i === lastWorkingDayIndex) secondHalfList = ["Operational Meeting"];
+                    // SMART Rules: honour each rule's time window / pause switch (see smart-rules.js)
+                    if (window.smartRuleFilter) {
+                        firstHalfList = window.smartRuleFilter(firstHalfList, formattedDateStr);
+                        secondHalfList = window.smartRuleFilter(secondHalfList, formattedDateStr);
+                    }
 
                     const getNextLocation = (act) => {
                         const locs = window.state.locationsLogic[act];
@@ -2187,152 +2149,6 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 tbody.appendChild(tr);
             });
             if (window.lucide) lucide.createIcons();
-        };
-
-        // ==== Google Tasks Integration (Details Action Plan tab) ====
-        const GOOGLE_TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
-        const GOOGLE_TASKLIST_TITLE = 'BRAC Details Action Plan';
-        let googleTasksAccessToken = null;
-        let googleTasksTokenClient = null;
-
-        function setGoogleTasksStatus(text) {
-            const el = document.getElementById('googleTasksStatus');
-            if (el) el.textContent = `Google Tasks: ${text}`;
-        }
-
-        // Waits (polls) for the externally-loaded gapi / Google Identity Services scripts to be ready.
-        function waitForGoogleLibs(timeoutMs = 10000) {
-            return new Promise((resolve, reject) => {
-                const start = Date.now();
-                const check = () => {
-                    if (window.gapi && window.google && window.google.accounts) {
-                        resolve();
-                    } else if (Date.now() - start > timeoutMs) {
-                        reject(new Error('Google libraries failed to load. Check your internet connection.'));
-                    } else {
-                        setTimeout(check, 200);
-                    }
-                };
-                check();
-            });
-        }
-
-        function loadGapiTasksClient() {
-            return new Promise((resolve, reject) => {
-                window.gapi.load('client', async () => {
-                    try {
-                        await window.gapi.client.init({});
-                        await window.gapi.client.load('https://tasks.googleapis.com/$discovery/rest?version=v1');
-                        resolve();
-                    } catch (e) { reject(e); }
-                });
-            });
-        }
-
-        window.connectGoogleTasks = async function() {
-            const clientId = (window.state.googleTasksClientId || '').trim();
-            if (!clientId) {
-                alert("Please paste your Google OAuth Client ID under Rules & Logic → Google Tasks Sync first. See the setup instructions above.");
-                return;
-            }
-            setGoogleTasksStatus('loading Google libraries...');
-            try {
-                await waitForGoogleLibs();
-                await loadGapiTasksClient();
-
-                googleTasksTokenClient = window.google.accounts.oauth2.initTokenClient({
-                    client_id: clientId,
-                    scope: GOOGLE_TASKS_SCOPE,
-                    callback: (resp) => {
-                        if (resp.error) {
-                            setGoogleTasksStatus('connection failed - ' + resp.error);
-                            return;
-                        }
-                        googleTasksAccessToken = resp.access_token;
-                        window.gapi.client.setToken({ access_token: googleTasksAccessToken });
-                        setGoogleTasksStatus('connected ✓');
-                    }
-                });
-                googleTasksTokenClient.requestAccessToken({ prompt: 'consent' });
-            } catch (err) {
-                console.error(err);
-                setGoogleTasksStatus('error - ' + err.message);
-                alert("Could not connect to Google Tasks: " + err.message);
-            }
-        };
-
-        // Finds the "BRAC Details Action Plan" tasklist, creating it if it doesn't exist yet.
-        async function getOrCreateBracTaskList() {
-            if (window.state.googleTasksListId) {
-                try {
-                    await window.gapi.client.tasks.tasklists.get({ tasklist: window.state.googleTasksListId });
-                    return window.state.googleTasksListId;
-                } catch (e) {
-                    // stored id is stale (e.g. deleted); fall through and recreate
-                }
-            }
-            const listResp = await window.gapi.client.tasks.tasklists.list({ maxResults: 100 });
-            const existing = (listResp.result.items || []).find(l => l.title === GOOGLE_TASKLIST_TITLE);
-            if (existing) {
-                window.state.googleTasksListId = existing.id;
-                return existing.id;
-            }
-            const created = await window.gapi.client.tasks.tasklists.insert({ title: GOOGLE_TASKLIST_TITLE });
-            window.state.googleTasksListId = created.result.id;
-            return created.result.id;
-        }
-
-        // Pushes every planned half-day / training entry in the current month's Details Action Plan
-        // to Google Tasks. Re-running this UPDATES previously-synced tasks (via googleTasksSyncMap)
-        // instead of creating duplicates.
-        window.syncDetailsActionPlanToGoogleTasks = async function() {
-            if (!googleTasksAccessToken) {
-                alert("Please click Connect first to sign in to Google.");
-                return;
-            }
-            setGoogleTasksStatus('syncing...');
-            try {
-                const tasklistId = await getOrCreateBracTaskList();
-                if (!window.state.googleTasksSyncMap) window.state.googleTasksSyncMap = {};
-                let count = 0;
-
-                for (const day of window.state.calendarDays) {
-                    if (!day.isWorkingDay) continue;
-                    const halves = [
-                        { key: 'first', activity: day.firstHalf, loc: day.location1 },
-                        { key: 'second', activity: day.secondHalf, loc: day.location2 }
-                    ];
-                    for (const half of halves) {
-                        if (!half.activity || half.activity === 'N/A') continue;
-                        const mapKey = `${day.dateStr}_${half.key}`;
-                        const title = `${half.key === 'first' ? '1st Half' : '2nd Half'}: ${half.activity}`;
-                        const notes = `Location: ${half.loc || 'N/A'}\nStaff: ${window.state.staffName}\nBranch: ${window.state.branch}`;
-                        const due = new Date(day.dateStr + 'T00:00:00Z').toISOString();
-
-                        const existingTaskId = window.state.googleTasksSyncMap[mapKey];
-                        if (existingTaskId) {
-                            await window.gapi.client.tasks.tasks.patch({
-                                tasklist: tasklistId, task: existingTaskId,
-                                resource: { title, notes, due }
-                            });
-                        } else {
-                            const inserted = await window.gapi.client.tasks.tasks.insert({
-                                tasklist: tasklistId,
-                                resource: { title, notes, due }
-                            });
-                            window.state.googleTasksSyncMap[mapKey] = inserted.result.id;
-                        }
-                        count++;
-                    }
-                }
-
-                setGoogleTasksStatus(`synced ✓ (${count} tasks, ${new Date().toLocaleTimeString()})`);
-                window.scheduleSave();
-            } catch (err) {
-                console.error(err);
-                setGoogleTasksStatus('sync failed - ' + (err.message || 'see console'));
-                alert("Google Tasks sync failed: " + (err.message || 'see console for details'));
-            }
         };
 
         // ==== SMART Goals Tab Logic ====
@@ -2911,6 +2727,8 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
 
     </script>
     <script type="module" src="/assistant.js"></script>
+    <script type="module" src="/smart-rules.js"></script>
+    <script type="module" src="/cadenceflow.js"></script>
     <script>
         if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
     </script>
