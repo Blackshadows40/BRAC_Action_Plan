@@ -4,3 +4,4 @@ tasks (+component, vdo, member_id, notes; status adds 'blocked'),
 new: vdo_members, component_activities, activity_members, topics (all RLS: user_id = auth.uid()).
 Applied: `workspace_vdos_documents` (vdos, activity_documents, profiles.role) and `member_fields_and_attendance`
 (vdo_members + nid, dob, guardian_name/nid/phone, pra_number, household_number, wealth_category, member_type; attendance table; new dedupe index).
+Applied: `activity_half_day` (component_activities.half: first | second | full).

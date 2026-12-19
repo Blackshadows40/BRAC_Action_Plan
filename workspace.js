@@ -4,7 +4,7 @@ import { COMPONENTS, WEEKDAYS, expandRule, resolveInheritance, assignToTimeline 
 const esc = (s = '') => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s, r = document) => r.querySelector(s);
 const ORD = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', last: 'Last' };
-const S = { acts: [], vdos: [], members: [], links: [], docs: [], att: [], profile: null, openDocs: new Set(), openAtt: new Set(), attDate: {}, q: '', preview: null };
+const S = { acts: [], vdos: [], members: [], links: [], docs: [], att: [], profile: null, openDocs: new Set(), openAtt: new Set(), attDate: {}, q: '', preview: null, ver: 0, fVdo: '', fType: '', fWealth: '' };
 let sb, uid;
 
 // ------------------------------------------------------------------ pure helpers (unit-testable)
@@ -85,6 +85,48 @@ export function timelineDates(rule, planMonth, n) {
   return out;
 }
 
+// ------------------------------------------------------------------ Top Sheet bridge: Workspace activities -> calendar days
+function resolvedActs() { return COMPONENTS.flatMap(c => resolveInheritance(resolveInheritance(actsOf(c), 'spot'), 'schedule')); }
+function dayMap() {
+  const pm = planMonth(), key = pm + '#' + S.ver; if (S._m?.key === key) return S._m.map;
+  const [y, m] = pm.split('-').map(Number), first = `${pm}-01`, map = {};
+  resolvedActs().forEach(a => {
+    let r = a.scheduleEffective; if (!r) return;
+    if (r.mode === 'day' && (!r.anchor || r.anchor > first)) r = { ...r, anchor: first };
+    expandRule(r, y, m).forEach(d => { if (new Date(d + 'T00:00:00Z').getUTCDay() <= 4) (map[d] ||= []).push(a); });   // Sun-Thu field days only
+  });
+  S._m = { key, map }; return map;
+}
+/** Activities and places for one date, split into 1st/2nd half. Null when the Workspace has no activities (legacy schedule is used). */
+const WIN = typeof window !== "undefined" ? window : {};
+WIN.workspaceDay = (dateStr) => {
+  if (!S.acts.length) return null;
+  const list = dayMap()[dateStr] || [], first = [], second = [];
+  list.filter(a => a.half === 'full').forEach(a => { first.push(a); second.push(a); });
+  list.filter(a => a.half === 'first').forEach(a => first.push(a)); list.filter(a => a.half === 'second').forEach(a => second.push(a));
+  list.filter(a => !a.half).forEach(a => (first.length <= second.length ? first : second).push(a));
+  const counts = {}; new Set([...first, ...second]).forEach(a => counts[a.name] = (counts[a.name] || 0) + 1);
+  const locOf = {}, disp = (a) => { const n = counts[a.name] > 1 ? `${a.name} (${a.vdo || a.component})` : a.name; locOf[n] = a.spotEffective || a.place || a.vdo || 'N/A'; return n; };
+  let f = first.map(disp), s = second.map(disp);
+  if (!f.length) f = ['Office Work']; if (!s.length) s = ['Office Work']; locOf['Office Work'] = 'Office';
+  return { first: f, second: s, locOf };
+};
+WIN.workspaceInfo = () => {
+  if (!S.acts.length) return null;
+  const names = new Set(S.acts.map(a => a.name)), component = {}, loc = {};
+  resolvedActs().forEach(a => { component[a.name] = a.component; loc[a.name] = !!(a.spotEffective || a.place); });
+  return { names, component, hasLocation: (n) => !!loc[n] };
+};
+function renderBanner() {
+  const b = $('#wsBanner'); if (!b) return;
+  const res = resolvedActs(), none = res.filter(a => !a.scheduleEffective), days = Object.keys(dayMap()).length;
+  b.innerHTML = S.acts.length
+    ? `<div class="flex flex-wrap items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3 py-2 text-xs"><span>✅ This Top Sheet is generated from your <b>Workspace</b>: ${S.acts.length} activit${S.acts.length === 1 ? 'y' : 'ies'} on ${days} day${days === 1 ? '' : 's'} this month.</span>
+        ${none.length ? `<span class="text-amber-700">⚠ ${none.length} without a schedule (not shown): ${esc(none.slice(0, 3).map(a => a.name).join(', '))}${none.length > 3 ? '…' : ''}</span>` : ''}
+        <button onclick="switchTab('workspace')" class="ml-auto bg-emerald-600 text-white rounded-lg px-3 py-1 font-semibold">Edit in Workspace</button></div>`
+    : `<div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-3 py-2 text-xs"><span>ℹ️ Showing the old weekly schedule. Add activities in the <b>Workspace</b> to generate this Top Sheet automatically.</span><button onclick="switchTab('workspace')" class="ml-auto bg-brand-600 text-white rounded-lg px-3 py-1 font-semibold">Open Workspace</button></div>`;
+}
+
 // ------------------------------------------------------------------ UI utils
 function toast(msg, bad) {
   const e = document.createElement('div'); e.className = `fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2 rounded-xl text-sm text-white shadow-xl ${bad ? 'bg-rose-600' : 'bg-slate-900'}`;
@@ -99,8 +141,9 @@ const planMonth = () => window.state?.planMonth || new Date().toISOString().slic
 // ------------------------------------------------------------------ data
 async function loadAll() {
   const [a, v, m, l, d, at] = await Promise.all(['component_activities', 'vdos', 'vdo_members', 'activity_members', 'activity_documents', 'attendance'].map(t => sb.from(t).select('*').order('created_at')));
-  S.acts = (a.data || []).sort((x, y) => x.sequence - y.sequence); S.vdos = v.data || []; S.members = m.data || []; S.links = l.data || []; S.docs = d.data || []; S.att = at.data || [];
+  S.acts = (a.data || []).sort((x, y) => x.sequence - y.sequence); S.vdos = v.data || []; S.members = m.data || []; S.links = l.data || []; S.docs = d.data || []; S.att = at.data || []; S.ver++;
   render();
+  if (window.state?.calendarDays) window.generateCalendar?.();   // Top Sheet follows the Workspace
 }
 async function loadProfile() {
   let { data } = await sb.from('profiles').select('*').eq('id', uid).maybeSingle();
@@ -182,12 +225,13 @@ function docsPanel(a, docs) {
 const memAtt = (id) => { const r = S.att.filter(x => x.member_id === id), p = r.filter(x => x.status === 'present').length; return r.length ? `${Math.round(p / r.length * 100)}% (${p}/${r.length})` : '—'; };
 const youthCell = (m) => { const a = calcAge(m.dob); return a === null ? '<span class="text-slate-300">—</span>' : isYouth(m.dob) ? `<span class="text-emerald-600 font-semibold">${a}y · Youth</span>` : `<span class="text-slate-500">${a}y · No</span>`; };
 function vdoSection() {
-  const q = S.q.toLowerCase(), list = S.members.filter(m => !q || [m.name, m.vdo, m.nid, m.phone, m.pra_number, m.household_number].some(v => String(v || '').toLowerCase().includes(q)));
+  const q = S.q.toLowerCase(), list = S.members.filter(m => (!q || [m.name, m.vdo, m.nid, m.phone, m.pra_number, m.household_number].some(v => String(v || '').toLowerCase().includes(q))) && (!S.fVdo || m.vdo === S.fVdo) && (!S.fType || m.member_type === S.fType) && (!S.fWealth || m.wealth_category === S.fWealth));
   return `<section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"><div class="flex flex-wrap items-center gap-2 mb-3"><h3 class="font-bold text-slate-800 flex-1">VDO Member Directory <span class="text-xs font-normal text-slate-400">(GE&amp;WE VDO master pool · ${S.vdos.length} VDOs · ${S.members.length} members)</span></h3>
     <button data-a="newvdo" class="${btn} bg-brand-600 text-white">+ Create VDO</button><button data-a="newmember" class="${btn} bg-brand-600 text-white">+ Add Member</button>
     <label class="${btn} bg-slate-100 cursor-pointer">Import CSV/Excel<input data-a="import" type="file" accept=".csv,.xlsx" class="hidden"></label><button data-a="export" class="${btn} bg-slate-100">Export members</button><button data-a="exportatt" class="${btn} bg-slate-100">Export attendance</button><button data-a="template" class="${btn} bg-slate-100">Template</button></div>
     ${S.preview ? previewPanel() : ''}
-    <input data-a="search" value="${esc(S.q)}" placeholder="Search name, VDO, NID, mobile, PRA or household…" class="${inp} mb-2">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2"><input data-a="search" value="${esc(S.q)}" placeholder="Search name, NID, mobile…" class="${inp} col-span-2 sm:col-span-1">
+      ${[['fVdo', 'All VDOs', S.vdos.map(v => v.name)], ['fType', 'All member types', MTYPES], ['fWealth', 'All Sachchalatar Dhoron', WEALTH]].map(([k, l, o]) => `<select data-a="filter" data-k="${k}" class="${inp}"><option value="">${l}</option>${opts(o, S[k])}</select>`).join('')}</div>
     <div class="max-h-96 overflow-auto"><table class="w-full text-xs whitespace-nowrap"><thead class="bg-slate-50 sticky top-0"><tr>${['Member', 'VDO', 'Age / Youth', 'Sachchalatar Dhoron', 'Mobile', 'PRA', 'Household', 'Attendance', ''].map(h => `<th class="p-1.5 text-left">${h}</th>`).join('')}</tr></thead>
     <tbody>${list.map(m => `<tr class="border-t" data-mid="${m.id}"><td class="p-1.5"><b>${esc(m.name)}</b>${m.member_type && m.member_type !== 'General' ? ` <span class="text-[9px] bg-brand-100 text-brand-700 rounded-full px-1.5 py-0.5">${esc(m.member_type)}</span>` : ''}</td><td>${esc(m.vdo)}</td><td>${youthCell(m)}</td><td>${esc(m.wealth_category || '—')}</td><td>${esc(m.phone || '')}</td><td>${esc(m.pra_number || '')}</td><td>${esc(m.household_number || '')}</td><td>${memAtt(m.id)}</td><td><button data-a="editmember" class="text-brand-600 mr-2">Edit</button><button data-a="delmember" class="text-rose-600">✕</button></td></tr>`).join('') || `<tr><td colspan="9" class="text-center text-slate-400 py-6">No members yet. Create a VDO, then add members or import a file.</td></tr>`}</tbody></table></div></section>`;
 }
@@ -196,6 +240,7 @@ const previewPanel = () => `<div class="border border-amber-300 bg-amber-50 roun
   <div class="mt-2 flex gap-2"><button data-a="commit" class="${btn} bg-emerald-600 text-white">Import ${S.preview.filter(r => !r.problem).length} members</button><button data-a="cancelprev" class="${btn} bg-white border">Cancel</button></div></div>`;
 
 function render() {
+  renderBanner();
   const root = $('#tab-content-workspace'); if (!root) return;
   root.innerHTML = `<div class="border-b border-slate-200 pb-4"><h2 class="text-xl font-bold text-slate-800">Components &amp; Activities</h2><p class="text-sm text-slate-500">Every activity lives under one of the 7 components and carries its CadenceFlow™ options.</p></div>
     ${COMPONENTS.map(c => { const list = actsOf(c), res = resolveInheritance(resolveInheritance(list, 'spot'), 'schedule');
@@ -213,13 +258,20 @@ const closeDrawer = () => $('#wsDrawer')?.classList.add('hidden');
 const head = (t) => `<div class="flex items-center justify-between mb-4"><h3 class="font-bold text-lg">${t}</h3><button data-d="close" class="text-slate-400 text-xl">✕</button></div>`;
 const opts = (arr, sel) => arr.map(v => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
 
+const uniq = (l) => [...new Set(l.filter(Boolean))].sort();
+const placeOpts = () => uniq([...S.acts.map(a => a.place), ...S.vdos.map(v => v.default_place), ...S.vdos.map(v => v.union_village)]);
+const spotOpts = () => uniq([...S.acts.map(a => a.spot), ...S.vdos.map(v => v.default_spot)]);
+/** Dropdown with a "+ Add new…" entry that reveals a text box. */
+const pick = (name, label, options, cur, blank) => `<div data-pick="${name}"><label class="${lab}">${label}</label><select name="${name}_sel" class="${inp}"><option value="">${esc(blank)}</option>${[...new Set([...(cur && !options.includes(cur) ? [cur] : []), ...options])].map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}<option value="__new">＋ Add new…</option></select><input name="${name}_new" placeholder="Type the new ${name}" class="${inp} mt-1 hidden"></div>`;
+const pickVal = (f, name) => f.elements[name + '_sel'].value === '__new' ? f.elements[name + '_new'].value.trim() : f.elements[name + '_sel'].value;
 function activityDrawer(comp, a) {
   const edit = !!a, rule = a?.schedule, mode = rule?.mode || 'inherit', prev = actsOf(comp).filter(x => x.id !== a?.id).at(-1);
   const d = drawer(`${head(edit ? 'Edit activity' : `New activity · ${esc(comp)}`)}<form class="space-y-3" data-form="act">
     <div><label class="${lab}">Activity name *</label><input name="name" required value="${esc(a?.name || '')}" class="${inp}"></div>
     <div><label class="${lab}">1 · VDO</label><select name="vdo" class="${inp}"><option value="">— none —</option>${opts(S.vdos.map(v => v.name), a?.vdo)}</select>${S.vdos.length ? '' : '<div class="text-[11px] text-amber-600 mt-1">Create a VDO first (VDO Member Directory below).</div>'}</div>
-    <div><label class="${lab}">2 · Place (union / ward / mouza / village)</label><input name="place" value="${esc(a?.place || '')}" class="${inp}"></div>
-    <div><label class="${lab}">3 · Spot</label><input name="spot" value="${esc(a?.spot || '')}" placeholder="${prev?.spot ? 'Inherits: ' + esc(prev.spot) : 'Leave blank to inherit from the previous activity'}" class="${inp}"></div>
+    ${pick('place', '2 · Place (union / ward / mouza / village)', placeOpts(), a?.place, '— none —')}
+    ${pick('spot', '3 · Spot', spotOpts(), a?.spot, prev?.spot ? `Inherit: ${prev.spot}` : 'Inherit from previous activity')}
+    <div><label class="${lab}">Session on the Top Sheet</label><select name="half" class="${inp}"><option value="">Auto (fill the free half)</option><option value="first" ${a?.half === 'first' ? 'selected' : ''}>1st half (8:30–1:30)</option><option value="second" ${a?.half === 'second' ? 'selected' : ''}>2nd half (2:30–5:30)</option><option value="full" ${a?.half === 'full' ? 'selected' : ''}>Full day</option></select></div>
     <div><label class="${lab}">4 · Weekday &amp; 5 · Repeat mode</label><select name="mode" class="${inp}"><option value="inherit" ${mode === 'inherit' ? 'selected' : ''}>Inherit from previous activity</option><option value="weekday" ${mode === 'weekday' ? 'selected' : ''}>By Weekday (e.g. Monday 1st &amp; 3rd)</option><option value="day" ${mode === 'day' ? 'selected' : ''}>By Day (every N days)</option></select></div>
     <div data-sec="weekday" class="${mode === 'weekday' ? '' : 'hidden'} space-y-2"><select name="weekday" class="${inp}">${WEEKDAYS.map((w, i) => `<option value="${i}" ${rule?.weekday === i ? 'selected' : ''}>${w}</option>`).join('')}</select>
       <div class="flex flex-wrap gap-3 text-xs">${Object.entries(ORD).map(([k, l]) => `<label><input type="checkbox" name="ord" value="${k}" ${rule?.ordinals?.map(String).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}<span class="text-slate-400">none = every week</span></div></div>
@@ -227,12 +279,18 @@ function activityDrawer(comp, a) {
     <div><label class="${lab}">Assigned members</label><div class="max-h-40 overflow-auto border rounded-lg p-2 text-xs space-y-1" id="memPick">${S.members.length ? S.members.map(m => `<label class="flex gap-2"><input type="checkbox" name="mem" value="${m.id}" ${S.links.some(l => l.activity_id === a?.id && l.member_id === m.id) ? 'checked' : ''}> ${esc(m.name)} <span class="text-slate-400">${esc(m.vdo)}</span></label>`).join('') : '<span class="text-slate-400">No members yet.</span>'}</div></div>
     <button class="${btn} bg-brand-600 text-white w-full py-2.5">${edit ? 'Save changes' : 'Create activity'}</button></form>`);
   const f = $('form', d);
+  ['place', 'spot'].forEach(n => { f.elements[n + '_sel'].onchange = () => f.elements[n + '_new'].classList.toggle('hidden', f.elements[n + '_sel'].value !== '__new'); });
+  f.elements.vdo.onchange = () => {            // choosing a VDO pre-fills its default place / spot
+    const v = S.vdos.find(x => x.name === f.elements.vdo.value); if (!v) return;
+    [['place', v.default_place || v.union_village], ['spot', v.default_spot]].forEach(([n, val]) => { const s = f.elements[n + '_sel']; if (!val || s.value) return;
+      if (![...s.options].some(o => o.value === val)) s.insertBefore(new Option(val, val), s.options[s.options.length - 1]); if (n === 'place' || !prev?.spot) s.value = val; });
+  };
   f.elements.mode.onchange = () => ['weekday', 'day'].forEach(s => $(`[data-sec="${s}"]`, d).classList.toggle('hidden', f.elements.mode.value !== s));
   f.onsubmit = async (e) => {
     e.preventDefault(); const v = new FormData(f), m = v.get('mode');
     const schedule = m === 'weekday' ? { mode: 'weekday', weekday: Number(v.get('weekday')), ordinals: v.getAll('ord').map(o => o === 'last' ? 'last' : Number(o)) }
       : m === 'day' ? { mode: 'day', every: Math.max(1, Number(v.get('every')) || 1), count: v.get('count'), anchor: `${planMonth()}-01` } : null;
-    const row = { name: v.get('name').trim(), vdo: v.get('vdo') || null, place: v.get('place').trim() || null, spot: v.get('spot').trim() || null, schedule };
+    const row = { name: v.get('name').trim(), vdo: v.get('vdo') || null, place: pickVal(f, 'place') || null, spot: pickVal(f, 'spot') || null, half: v.get('half') || null, schedule };
     let id = a?.id;
     if (edit) { const { error } = await sb.from('component_activities').update(row).eq('id', id); if (error) return toast(error.message, true); }
     else { const { data, error } = await sb.from('component_activities').insert({ ...row, component: comp, sequence: Math.max(0, ...actsOf(comp).map(x => x.sequence)) + 1 }).select().single(); if (error) return toast(error.message, true); id = data.id; }
@@ -339,6 +397,7 @@ async function onClick(e) {
 }
 async function onChange(e) {
   const t = e.target;
+  if (t.dataset.a === 'filter') { S[t.dataset.k] = t.value; return render(); }
   if (t.dataset.a === 'attdate') { S.attDate[t.closest('[data-aid]').dataset.aid] = t.value; return render(); }
   if (t.dataset.a === 'upload') { const f = t.files[0]; t.value = ''; if (f) uploadDoc(t.closest('[data-aid]').dataset.aid, f); return; }
   if (t.dataset.a === 'import') { const f = t.files[0]; t.value = ''; if (!f) return; try { S.preview = normalizeMembers(await fileToMatrix(f), S.members); if (!S.preview.length) { S.preview = null; return toast('No member rows found. Use the template: VDO, Name, Member ID, Phone, Village.', true); } render(); } catch (err) { toast(err.message, true); } return; }
@@ -360,6 +419,7 @@ function start() {
   const root = document.body; root.addEventListener('click', (e) => { if (e.target.closest('#tab-content-workspace,#wsDrawer')) onClick(e); });
   $('#tab-content-workspace').addEventListener('change', onChange);
   $('#tab-content-workspace').addEventListener('input', (e) => { if (e.target.dataset.a === 'search') { S.q = e.target.value; const p = e.target.selectionStart; render(); const n = $('[data-a="search"]'); n.focus(); n.setSelectionRange(p, p); } });
+  $('#tab-content-calendar')?.insertAdjacentHTML('afterbegin', '<div id="wsBanner" class="print:hidden mb-2"></div>'); renderBanner();
   window.lucide?.createIcons(); loadProfile(); loadAll();
 }
 if (typeof window !== 'undefined') { window.bracWorkspace = { parseCsv, normalizeTable, normalizeMembers, describeRule, timelineDates, calcAge, isYouth, parseDob, attendanceStats }; if (window.bracReady) start(); else window.addEventListener('brac:ready', start, { once: true }); }

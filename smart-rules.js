@@ -16,16 +16,19 @@ function monthBounds() {
 }
 const arr = (v) => Array.isArray(v) ? v : v ? [v] : [];
 function weeklyActivities() {
+  const ws = window.workspaceInfo?.(); if (ws) return ws.names;
   const out = new Set();
   Object.values(st().scheduleLogic || {}).forEach(l => [...arr(l.firstHalf), ...arr(l.secondHalf)].forEach(a => out.add(a)));
   return out;
 }
 function activityNames() {
+  const ws = window.workspaceInfo?.(); if (ws) return [...ws.names].sort();
   const out = new Set([...weeklyActivities(), ...Object.keys(st().locationsLogic || {})]);
   Object.values(st().componentActivities || {}).forEach(l => (l || []).forEach(a => a.name && out.add(a.name)));
   return [...out].filter(a => !SKIP.has(a)).sort();
 }
 function componentOf(name) {
+  const ws = window.workspaceInfo?.(); if (ws) return ws.component[name] || '';
   for (const [c, list] of Object.entries(st().componentActivities || {})) if ((list || []).some(a => a.name === name)) return c;
   return '';
 }
@@ -43,7 +46,7 @@ function planned(r) {
 const P = (msg) => ({ s: 'pass', msg }), W = (msg) => ({ s: 'warn', msg }), F = (msg) => ({ s: 'fail', msg });
 function evaluate(r) {
   const n = planned(r), target = Number(r.target), mb = monthBounds();
-  const locs = (st().locationsLogic?.[r.activity] || []).length, weekly = weeklyActivities().has(r.activity);
+  const locs = window.workspaceInfo ? (window.workspaceInfo()?.hasLocation(r.activity) ? 1 : (window.workspaceInfo() ? 0 : (st().locationsLogic?.[r.activity] || []).length)) : (st().locationsLogic?.[r.activity] || []).length, weekly = weeklyActivities().has(r.activity);
   const S = !r.activity ? F('Choose the activity this rule is about.')
     : !locs ? W('Add at least one place/VO/spot for this activity.')
     : !weekly ? W('Not in the weekly schedule yet. Add it to a day under Day-wise Schedule.')
@@ -190,6 +193,8 @@ function start() {
   if (h2) h2.textContent = 'CadenceFlow™'; if (p) p.textContent = 'Smart VDO & Component Scheduling Engine. SMART rules decide what, how many, by when and why.';
   head?.insertAdjacentHTML('afterend', '<section id="smartRulesSection" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5"></section>');
   const box = document.getElementById('smartRulesSection');
+  const rest = []; for (let n = box.nextElementSibling; n; n = n.nextElementSibling) rest.push(n);
+  if (rest.length) { const dt = document.createElement('details'); dt.className = 'bg-white border border-slate-200 rounded-2xl'; dt.innerHTML = '<summary class="cursor-pointer p-4 font-semibold text-slate-600 text-sm">Legacy weekly schedule &amp; locations <span class="font-normal text-slate-400">(only used while the Workspace has no activities)</span></summary><div class="p-4 pt-0 space-y-4"></div>'; box.after(dt); rest.forEach(n => dt.lastElementChild.appendChild(n)); }
   box.addEventListener('click', onEvent); box.addEventListener('change', onEvent); box.addEventListener('toggle', onEvent, true);
 
   const orig = window.generateCalendar;   // re-score whenever the calendar is rebuilt

@@ -1865,6 +1865,9 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                 let secondHalfList = window.toArr(activities.secondHalf);
 
                 if (isWorkingDay) {
+                    // Workspace activities (CadenceFlow) replace the old weekday table whenever they exist
+                    const wsDay = window.workspaceDay ? window.workspaceDay(formattedDateStr) : null;
+                    if (wsDay) { firstHalfList = wsDay.first.slice(); secondHalfList = wsDay.second.slice(); }
                     if (i === lastWorkingDayIndex) secondHalfList = ["Operational Meeting"];
                     // SMART Rules: honour each rule's time window / pause switch (see smart-rules.js)
                     if (window.smartRuleFilter) {
@@ -1873,6 +1876,7 @@ const SMART_GOALS_DATA = [{"type": "Operational", "objective": "সময়ো�
                     }
 
                     const getNextLocation = (act) => {
+                        if (wsDay && wsDay.locOf[act]) return wsDay.locOf[act];
                         const locs = window.state.locationsLogic[act];
                         if (!locs || locs.length === 0) return 'N/A';
                         if (locationTrackers[act] === undefined) locationTrackers[act] = 0;
