@@ -4,7 +4,7 @@ import { COMPONENTS, WEEKDAYS, expandRule, resolveInheritance, assignToTimeline 
 const esc = (s = '') => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (s, r = document) => r.querySelector(s);
 const ORD = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', last: 'Last' };
-const S = { acts: [], vdos: [], members: [], links: [], docs: [], att: [], profile: null, openDocs: new Set(), openAtt: new Set(), attDate: {}, q: '', preview: null, ver: 0, fVdo: '', fType: '', fWealth: '' };
+const S = { acts: [], vdos: [], members: [], links: [], docs: [], att: [], profile: null, openDocs: new Set(), openAtt: new Set(), attDate: {}, q: '', preview: null, rpt: { month: '', groupBy: 'age', component: '', vdo: '' }, ver: 0, fVdo: '', fType: '', fWealth: '' };
 let sb, uid;
 
 // ------------------------------------------------------------------ pure helpers (unit-testable)
@@ -46,28 +46,96 @@ export function calcAge(dob, today = new Date()) {
 }
 /** Youth indicator: age 18 or more and below 35. */
 export const isYouth = (dob, today) => { const a = calcAge(dob, today); return a !== null && a >= 18 && a < 35; };
+/** Age group on a given date: Youth 18-34, Middle age 35-41, Older 42+. (Age 35 is counted as middle age so nobody falls in a gap.) */
+export function ageGroup(dob, today = new Date()) {
+  const a = calcAge(dob, today); return a === null ? 'Unknown' : a < 18 ? 'Under 18' : a < 35 ? 'Youth' : a < 42 ? 'Middle age' : 'Older (42+)';
+}
+const AGE_ORDER = ['Youth', 'Middle age', 'Older (42+)', 'Under 18', 'Unknown'];
+/**
+ * Monthly attendance grouped by a category, with a total row.
+ * groupBy: 'age' | 'wealth' | 'type' | 'vdo' | 'component'. month: 'YYYY-MM'. Age group is taken at the end of that month.
+ */
+export function monthlyReport(att, members, acts, month, groupBy = 'age', f = {}) {
+  const mBy = Object.fromEntries(members.map(m => [m.id, m])), aBy = Object.fromEntries(acts.map(a => [a.id, a]));
+  const [y, mo] = month.split('-').map(Number), end = new Date(y, mo, 0);
+  const recs = att.filter(r => String(r.session_date).startsWith(month) && (!f.component || aBy[r.activity_id]?.component === f.component) && (!f.vdo || mBy[r.member_id]?.vdo === f.vdo));
+  const keyOf = (r) => { const m = mBy[r.member_id] || {}, a = aBy[r.activity_id] || {};
+    return groupBy === 'age' ? ageGroup(m.dob, end) : groupBy === 'wealth' ? (m.wealth_category || 'Not set') : groupBy === 'type' ? (m.member_type || 'General') : groupBy === 'vdo' ? (m.vdo || '—') : (a.component || '—'); };
+  const mk = () => ({ members: new Set(), sessions: new Set(), present: 0, absent: 0 }), g = {}, tot = mk();
+  const add = (b, r) => { b.members.add(r.member_id); b.sessions.add(r.activity_id + '|' + r.session_date); r.status === 'present' ? b.present++ : b.absent++; };
+  recs.forEach(r => { add(g[keyOf(r)] ||= mk(), r); add(tot, r); });
+  const fin = (key, b) => ({ key, members: b.members.size, sessions: b.sessions.size, present: b.present, absent: b.absent, total: b.present + b.absent, pct: b.present + b.absent ? Math.round(b.present / (b.present + b.absent) * 100) : 0 });
+  const order = groupBy === 'age' ? AGE_ORDER : groupBy === 'wealth' ? [...WEALTH, 'Not set'] : groupBy === 'type' ? MTYPES : groupBy === 'component' ? COMPONENTS : null;
+  const keys = Object.keys(g).sort((a, b) => order ? order.indexOf(a) - order.indexOf(b) : a.localeCompare(b));
+  return { rows: keys.map(k => fin(k, g[k])), total: fin('Total', tot) };
+}
 export const normWealth = (v) => { v = String(v ?? '').trim(); return !v ? '' : /ultra/i.test(v) ? 'Ultra Poor' : /poor/i.test(v) ? 'Poor' : /suff|sach|solv/i.test(v) ? 'Sufficient' : null; };
 export const normType = (v) => { v = String(v ?? '').trim(); return !v || /general/i.test(v) ? 'General' : /sadas|member.?sec|sachib/i.test(v) ? 'VDO Sadasya Sachib' : /leader/i.test(v) ? 'VDO Leader' : /secret/i.test(v) ? 'VDO Secretary' : /account/i.test(v) ? 'VDO Accountant' : null; };
 export const validNid = (v) => !v || /^(\d{10}|\d{13}|\d{17})$/.test(String(v).replace(/\s/g, ''));
 export const validMobile = (v) => !v || /^(\+?88)?01[3-9]\d{8}$/.test(String(v).replace(/[\s-]/g, ''));
-const MKEYS = [['guardian_nid', /(husband|father|guardian).*nid/i], ['guardian_phone', /(husband|father|guardian).*(mobile|phone)/i], ['guardian_name', /(husband|father|guardian)/i],
-  ['nid', /nid|national/i], ['phone', /mobile|phone/i], ['dob', /birth|dob/i], ['pra_number', /pra/i], ['household_number', /house/i],
-  ['wealth_category', /sach|wealth|poor/i], ['member_type', /member type|type|role/i], ['vdo', /vdo/i], ['name', /name/i]];
-export const MEMBER_HEADERS = ['VDO', 'Member Name', 'Member NID', 'Date of Birth', 'Mobile Number', 'Youth', 'Husband/Father Name', 'Husband/Father NID', 'Husband/Father Mobile', 'PRA Number', 'Household Number', 'Sachchalatar Dhoron', 'Member Type'];
-export function normalizeMembers(m, existing = []) {
+const BN = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
+export const bnDigits = (s) => String(s ?? '').replace(/[০-৯]/g, d => BN[d]);
+export const cleanNid = (v) => (typeof v === 'number' ? v.toFixed(0) : bnDigits(v)).replace(/[\s-]/g, '').trim();
+export const cleanPhone = (v) => { const d = (typeof v === 'number' ? v.toFixed(0) : bnDigits(v)).replace(/\D/g, ''); return /^8801\d{9}$/.test(d) ? d.slice(2) : /^1[3-9]\d{8}$/.test(d) ? '0' + d : d; };
+const MKEYS = [['guardian_nid', /(husband|father|guardian).*nid/i], ['guardian_phone', /(husband|father|guardian).*(mobile|phone)/i], ['guardian_name', /(husband|father|guardian)|পিতা|স্বামী/i],
+  ['nid', /nid|national|জাতীয়/i], ['phone', /mobile|phone|মোবাইল/i], ['dob', /birth|dob|জন্ম/i], ['pra_number', /pra|পি আর এ/i], ['household_number', /house|খানা/i],
+  ['wealth_category', /sach|wealth|poor|স্বচ্ছল/i], ['member_type', /member type|type|role/i], ['vdo', /vdo/i], ['name', /name|নাম/i]];
+export const MEMBER_HEADERS = ['VDO', 'Member Name', 'Member NID', 'Date of Birth', 'Mobile Number', 'Youth', 'Age Group', 'Husband/Father Name', 'Husband/Father NID', 'Husband/Father Mobile', 'PRA Number', 'Household Number', 'Sachchalatar Dhoron', 'Member Type'];
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+/** Reuse an existing VDO when the sheet name is the same or a near spelling of it (e.g. "Uttar Para" vs "Uttorpara"). */
+export function matchVdo(name, existing) {
+  const k = (s) => String(s).toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]/g, ''); let best = name, bd = 3;
+  existing.forEach(e => { const d = lev(k(name), k(e)); if (d < bd) { bd = d; best = e; } }); return best;
+}
+const TICK = /[✓✔☑√]/;
+/** BRAC VDO register sheet (Bangla headers, wealth marked by ticks). Returns raw rows or null if the sheet is not in that format. */
+export function parseRegisterSheet(m) {
+  const hi = m.findIndex(r => r.some(c => /সদস্যের নাম/.test(String(c ?? '')))); if (hi < 0) return null;
+  const H = m[hi].map(c => String(c ?? '')), H2 = (m[hi + 1] || []).map(c => String(c ?? '')), col = (re, a = H) => a.findIndex(h => re.test(h));
+  const c = { name: col(/সদস্যের নাম/), guardian: col(/পিতা|স্বামী/), nid: col(/জাতীয় পরিচয়/), phone: col(/মোবাইল/), hh: col(/খানা/), pra: col(/পি আর এ|পিআরএ|PRA/i) };
+  const wc = { ultra: col(/নিঃস্ব|অতিদরিদ্র/, H2), poor: col(/গরীব|গরিব/, H2), low: col(/নিম্নবিত্ত/, H2) }, tick = (r, i) => i >= 0 && TICK.test(String(r[i] ?? ''));
+  const out = [];
+  for (const r of m.slice(hi + 2)) {
+    if (/মোট|total/i.test(String(r[0] ?? ''))) continue;
+    const g = (i) => i < 0 ? '' : String(r[i] ?? '').trim(); if (!g(c.name) && !g(c.nid)) continue;
+    out.push({ name: g(c.name), guardian_name: g(c.guardian), nid: c.nid < 0 ? '' : r[c.nid], phone: c.phone < 0 ? '' : r[c.phone], household_number: g(c.hh), pra_number: g(c.pra),
+      wealth_category: tick(r, wc.ultra) ? 'Ultra Poor' : tick(r, wc.poor) ? 'Poor' : tick(r, wc.low) ? 'Sufficient' : '' });
+  }
+  return out;
+}
+function genericRows(m) {
   m = m.filter(r => r.some(c => String(c ?? '').trim())); if (!m.length) return [];
   const map = {}; m[0].forEach((h, i) => { for (const [k, re] of MKEYS) if (map[k] === undefined && re.test(String(h))) { map[k] = i; break; } });
-  if (map.name === undefined) return [];
-  const key = (x) => [x.vdo, x.name, x.nid, x.phone].map(v => String(v || '').trim().toLowerCase()).join('|'), seen = new Set(existing.map(key));
-  return m.slice(1).map(r => {
-    const g = (k) => map[k] === undefined ? '' : String(r[map[k]] ?? '').trim(), raw = (k) => map[k] === undefined ? '' : r[map[k]];
-    const x = { vdo: g('vdo'), name: g('name'), nid: g('nid'), dob: parseDob(raw('dob')), phone: g('phone'), guardian_name: g('guardian_name'), guardian_nid: g('guardian_nid'), guardian_phone: g('guardian_phone'),
-      pra_number: g('pra_number'), household_number: g('household_number'), wealth_category: normWealth(g('wealth_category')), member_type: normType(g('member_type')) };
-    x.problem = !x.name ? 'Missing name' : !x.vdo ? 'Missing VDO' : g('dob') && !x.dob ? 'Unreadable date of birth' : x.wealth_category === null ? 'Unknown Sachchalatar Dhoron' : x.member_type === null ? 'Unknown member type'
-      : !validNid(x.nid) || !validNid(x.guardian_nid) ? 'Invalid NID' : !validMobile(x.phone) || !validMobile(x.guardian_phone) ? 'Invalid mobile' : seen.has(key(x)) ? 'Duplicate' : '';
-    if (!x.problem) seen.add(key(x)); return x;
-  });
+  if (map.name === undefined && map.nid === undefined) return [];
+  const g = (r, k) => map[k] === undefined ? '' : String(r[map[k]] ?? '').trim(), raw = (r, k) => map[k] === undefined ? '' : r[map[k]];
+  return m.slice(1).map(r => ({ vdo: g(r, 'vdo'), name: g(r, 'name'), nid: raw(r, 'nid'), dobRaw: raw(r, 'dob'), phone: raw(r, 'phone'), guardian_name: g(r, 'guardian_name'), guardian_nid: raw(r, 'guardian_nid'), guardian_phone: raw(r, 'guardian_phone'),
+    pra_number: g(r, 'pra_number'), household_number: g(r, 'household_number'), wealth_raw: g(r, 'wealth_category'), type_raw: g(r, 'member_type') }));
 }
+/**
+ * sheets: [{name, matrix}]. Only member name and NID are mandatory; everything else is optional and problems in it are warnings.
+ * A member whose NID already exists becomes an 'update' (blank fields get filled, existing values are kept).
+ */
+export function membersFromSheets(sheets, existing = [], vdoNames = []) {
+  const byNid = new Map(existing.filter(e => e.nid).map(e => [cleanNid(e.nid), e])), seen = new Set(), out = [];
+  for (const sh of sheets) {
+    const reg = parseRegisterSheet(sh.matrix), vdo = reg ? matchVdo(sh.name, vdoNames) : '';
+    for (const r of reg ? reg.map(x => ({ ...x, vdo })) : genericRows(sh.matrix)) {
+      const x = { vdo: r.vdo || '', name: String(r.name || '').trim(), nid: cleanNid(r.nid), dob: parseDob(r.dobRaw ?? ''), phone: cleanPhone(r.phone), guardian_name: r.guardian_name || '', guardian_nid: cleanNid(r.guardian_nid),
+        guardian_phone: cleanPhone(r.guardian_phone), pra_number: r.pra_number || '', household_number: r.household_number || '' }, warn = [];
+      if (r.dobRaw && !x.dob) warn.push('unreadable date of birth ignored');
+      const wl = r.wealth_category !== undefined ? r.wealth_category : normWealth(r.wealth_raw); x.wealth_category = wl === null ? '' : wl; if (wl === null) warn.push('unknown Sachchalatar Dhoron ignored');
+      const mt = normType(r.type_raw); x.member_type = mt === null ? 'General' : mt; if (mt === null) warn.push('unknown member type set to General');
+      if (x.nid && ![10, 13, 17].includes(x.nid.length)) warn.push(`NID has ${x.nid.length} digits, please check`);
+      if (x.phone && !validMobile(x.phone)) warn.push('mobile looks wrong, please check');
+      x.problem = !x.name ? 'Missing name' : !x.nid ? 'Missing NID' : seen.has(x.nid) ? 'Duplicate NID in file' : '';
+      x.warn = warn.join('; '); x.existingId = byNid.get(x.nid)?.id || null; x.action = x.problem ? 'skip' : x.existingId ? 'update' : 'new';
+      if (!x.problem) seen.add(x.nid); out.push(x);
+    }
+  }
+  return out;
+}
+export const normalizeMembers = (m, existing = []) => membersFromSheets([{ name: '', matrix: m }], existing, []);
 /** Attendance for one activity: sessions held (distinct dates recorded) and each member's present count. */
 export function attendanceStats(rows, activityId) {
   const r = rows.filter(x => x.activity_id === activityId), held = new Set(r.map(x => x.session_date)).size, per = {};
@@ -132,7 +200,7 @@ function toast(msg, bad) {
   const e = document.createElement('div'); e.className = `fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2 rounded-xl text-sm text-white shadow-xl ${bad ? 'bg-rose-600' : 'bg-slate-900'}`;
   e.textContent = msg; document.body.appendChild(e); setTimeout(() => e.remove(), 3500);
 }
-const loadLib = (() => { const c = {}; return (url) => c[url] ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = () => no(new Error('Could not load parser library')); document.head.appendChild(s); }); })();
+const loadLib = (() => { const c = {}; return (url, g) => (g && typeof window !== 'undefined' && window[g]) ? Promise.resolve() : c[url] ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = () => no(new Error('Could not load parser library')); document.head.appendChild(s); }); })();
 const inp = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-300';
 const lab = 'block text-[11px] font-bold text-slate-500 uppercase mb-1';
 const btn = 'rounded-lg px-3 py-2 text-xs font-semibold';
@@ -196,6 +264,20 @@ function actCard(a, resolved) {
     <div class="text-[11px] text-slate-500 mt-1">👥 ${mem} member${mem === 1 ? '' : 's'} · ${attSummary(a)}</div>
     ${S.openAtt.has(a.id) ? attPanel(a, rule) : ''}${S.openDocs.has(a.id) ? docsPanel(a, docs) : ''}</div>`;
 }
+const grp = (label, k, vals) => vals.length ? `<optgroup label="${label}">${vals.map(v => `<option value="${k}:${esc(v)}">${esc(v)}</option>`).join('')}</optgroup>` : '';
+/** "Quick select" dropdown: tick many members at once — all, by VDO, age group, Sachchalatar Dhoron or member type. */
+const quickSel = (mems) => `<select data-a="qsel" class="${inp} !w-auto !py-1 text-xs"><option value="">Quick select…</option><option value="all">✔ Select all</option><option value="none">✖ Clear all</option>
+  ${grp('By VDO', 'vdo', uniq(mems.map(m => m.vdo)))}${grp('By age group', 'age', AGE_ORDER.filter(g => mems.some(m => ageGroup(m.dob) === g)))}${grp('By Sachchalatar Dhoron', 'wealth', WEALTH.filter(x => mems.some(m => m.wealth_category === x)))}${grp('By member type', 'type', MTYPES.filter(x => mems.some(m => (m.member_type || 'General') === x)))}</select>`;
+function applyQuick(box, sel, val) {
+  const i = val.indexOf(':'), k = i < 0 ? val : val.slice(0, i), v = i < 0 ? '' : val.slice(i + 1);
+  box.querySelectorAll(sel).forEach(cb => { const m = S.members.find(x => x.id === (cb.dataset.mem || cb.value)); if (!m) return;
+    if (k === 'none') cb.checked = false;
+    else if (k === 'all' || (k === 'vdo' && m.vdo === v) || (k === 'age' && ageGroup(m.dob) === v) || (k === 'wealth' && m.wealth_category === v) || (k === 'type' && (m.member_type || 'General') === v)) cb.checked = true; });
+}
+function handleQuick(t) {
+  const box = t.closest('[data-attpanel]') || t.closest('#wsDrawer'); if (!box || !t.value) return;
+  applyQuick(box, box.matches('[data-attpanel]') ? '[data-mem]' : 'input[name="mem"]', t.value); t.value = '';
+}
 const today = () => new Date().toISOString().slice(0, 10);
 const linkedMembers = (a) => S.links.filter(l => l.activity_id === a.id).map(l => S.members.find(m => m.id === l.member_id)).filter(Boolean);
 function attSummary(a) {
@@ -210,9 +292,9 @@ function attPanel(a, rule) {
   const rec = (mid) => S.att.find(r => r.activity_id === a.id && r.member_id === mid && r.session_date === date);
   return `<div class="mt-3 border-t pt-3" data-attpanel="${a.id}"><div class="flex flex-wrap items-center gap-2 text-xs"><b>Attendance</b><input type="date" data-a="attdate" value="${date}" class="border rounded-lg px-2 py-1">
     ${sched.slice(0, 6).map(d => `<button data-a="attpick" data-v="${d}" class="${btn} ${d === date ? 'bg-brand-600 text-white' : 'bg-slate-100'} !px-2 !py-1">${d.slice(5)}</button>`).join('')}</div>
-    ${mems.length ? `<table class="w-full text-xs mt-2"><thead class="bg-slate-50"><tr><th class="p-1 text-left">Member</th><th>Present on ${date}</th><th>Overall</th></tr></thead><tbody>
-      ${mems.map(m => `<tr class="border-t"><td class="p-1">${esc(m.name)}</td><td class="text-center"><input type="checkbox" data-mem="${m.id}" ${rec(m.id)?.status === 'present' ? 'checked' : ''}></td><td class="text-center">${held ? Math.round((per[m.id] || 0) / held * 100) + '% (' + (per[m.id] || 0) + '/' + held + ')' : '—'}</td></tr>`).join('')}</tbody></table>
-      <div class="mt-2 flex gap-2"><button data-a="attall" class="${btn} bg-slate-100">Mark all present</button><button data-a="attsave" class="${btn} bg-emerald-600 text-white">Save attendance</button></div>`
+    ${mems.length ? `<table class="w-full text-xs mt-2"><thead class="bg-slate-50"><tr><th class="p-1 text-left">Member</th><th class="text-left">VDO · age group</th><th>Present on ${date}</th><th>Overall</th></tr></thead><tbody>
+      ${mems.map(m => `<tr class="border-t"><td class="p-1">${esc(m.name)}</td><td class="text-[10px] text-slate-500">${esc(m.vdo)} · ${ageGroup(m.dob)}</td><td class="text-center"><input type="checkbox" data-mem="${m.id}" ${rec(m.id)?.status === 'present' ? 'checked' : ''}></td><td class="text-center">${held ? Math.round((per[m.id] || 0) / held * 100) + '% (' + (per[m.id] || 0) + '/' + held + ')' : '—'}</td></tr>`).join('')}</tbody></table>
+      <div class="mt-2 flex flex-wrap items-center gap-2">${quickSel(mems)}<span class="text-[11px] text-slate-400">ticks = present</span><button data-a="attsave" class="${btn} bg-emerald-600 text-white">Save attendance</button></div>`
       : '<div class="text-xs text-amber-700 bg-amber-50 rounded-lg p-2 mt-2">No members assigned to this activity yet. Use Edit to assign members.</div>'}</div>`;
 }
 function docsPanel(a, docs) {
@@ -223,7 +305,7 @@ function docsPanel(a, docs) {
       <tbody>${d.rows.map((r, i) => `<tr>${['topic', 'module', 'duration', 'audience'].map(k => `<td class="border"><input data-cell="${i}:${k}" value="${esc(r[k])}" class="w-full px-1 py-1 outline-none"></td>`).join('')}<td class="border"><input type="date" data-cell="${i}:date" value="${esc(r.date)}" class="px-1 py-1 outline-none"></td></tr>`).join('')}</tbody></table></div></div>`).join('')}</div>`;
 }
 const memAtt = (id) => { const r = S.att.filter(x => x.member_id === id), p = r.filter(x => x.status === 'present').length; return r.length ? `${Math.round(p / r.length * 100)}% (${p}/${r.length})` : '—'; };
-const youthCell = (m) => { const a = calcAge(m.dob); return a === null ? '<span class="text-slate-300">—</span>' : isYouth(m.dob) ? `<span class="text-emerald-600 font-semibold">${a}y · Youth</span>` : `<span class="text-slate-500">${a}y · No</span>`; };
+const youthCell = (m) => { const a = calcAge(m.dob), g = ageGroup(m.dob); return a === null ? '<span class="text-slate-300">—</span>' : `<span class="${g === 'Youth' ? 'text-emerald-600 font-semibold' : g === 'Middle age' ? 'text-amber-600 font-semibold' : 'text-slate-500'}">${a}y · ${g}</span>`; };
 function vdoSection() {
   const q = S.q.toLowerCase(), list = S.members.filter(m => (!q || [m.name, m.vdo, m.nid, m.phone, m.pra_number, m.household_number].some(v => String(v || '').toLowerCase().includes(q))) && (!S.fVdo || m.vdo === S.fVdo) && (!S.fType || m.member_type === S.fType) && (!S.fWealth || m.wealth_category === S.fWealth));
   return `<section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"><div class="flex flex-wrap items-center gap-2 mb-3"><h3 class="font-bold text-slate-800 flex-1">VDO Member Directory <span class="text-xs font-normal text-slate-400">(GE&amp;WE VDO master pool · ${S.vdos.length} VDOs · ${S.members.length} members)</span></h3>
@@ -232,13 +314,27 @@ function vdoSection() {
     ${S.preview ? previewPanel() : ''}
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2"><input data-a="search" value="${esc(S.q)}" placeholder="Search name, NID, mobile…" class="${inp} col-span-2 sm:col-span-1">
       ${[['fVdo', 'All VDOs', S.vdos.map(v => v.name)], ['fType', 'All member types', MTYPES], ['fWealth', 'All Sachchalatar Dhoron', WEALTH]].map(([k, l, o]) => `<select data-a="filter" data-k="${k}" class="${inp}"><option value="">${l}</option>${opts(o, S[k])}</select>`).join('')}</div>
-    <div class="max-h-96 overflow-auto"><table class="w-full text-xs whitespace-nowrap"><thead class="bg-slate-50 sticky top-0"><tr>${['Member', 'VDO', 'Age / Youth', 'Sachchalatar Dhoron', 'Mobile', 'PRA', 'Household', 'Attendance', ''].map(h => `<th class="p-1.5 text-left">${h}</th>`).join('')}</tr></thead>
-    <tbody>${list.map(m => `<tr class="border-t" data-mid="${m.id}"><td class="p-1.5"><b>${esc(m.name)}</b>${m.member_type && m.member_type !== 'General' ? ` <span class="text-[9px] bg-brand-100 text-brand-700 rounded-full px-1.5 py-0.5">${esc(m.member_type)}</span>` : ''}</td><td>${esc(m.vdo)}</td><td>${youthCell(m)}</td><td>${esc(m.wealth_category || '—')}</td><td>${esc(m.phone || '')}</td><td>${esc(m.pra_number || '')}</td><td>${esc(m.household_number || '')}</td><td>${memAtt(m.id)}</td><td><button data-a="editmember" class="text-brand-600 mr-2">Edit</button><button data-a="delmember" class="text-rose-600">✕</button></td></tr>`).join('') || `<tr><td colspan="9" class="text-center text-slate-400 py-6">No members yet. Create a VDO, then add members or import a file.</td></tr>`}</tbody></table></div></section>`;
+    <div class="max-h-96 overflow-auto"><table class="w-full text-xs whitespace-nowrap"><thead class="bg-slate-50 sticky top-0"><tr>${['Member', 'NID', 'VDO', 'Age / Group', 'Sachchalatar Dhoron', 'Mobile', 'PRA', 'Household', 'Attendance', ''].map(h => `<th class="p-1.5 text-left">${h}</th>`).join('')}</tr></thead>
+    <tbody>${list.map(m => `<tr class="border-t" data-mid="${m.id}"><td class="p-1.5"><b>${esc(m.name)}</b>${m.member_type && m.member_type !== 'General' ? ` <span class="text-[9px] bg-brand-100 text-brand-700 rounded-full px-1.5 py-0.5">${esc(m.member_type)}</span>` : ''}</td><td>${esc(m.nid || '')}</td><td>${esc(m.vdo || '—')}</td><td>${youthCell(m)}</td><td>${esc(m.wealth_category || '—')}</td><td>${esc(m.phone || '')}</td><td>${esc(m.pra_number || '')}</td><td>${esc(m.household_number || '')}</td><td>${memAtt(m.id)}</td><td><button data-a="editmember" class="text-brand-600 mr-2">Edit</button><button data-a="delmember" class="text-rose-600">✕</button></td></tr>`).join('') || `<tr><td colspan="10" class="text-center text-slate-400 py-6">No members yet. Create a VDO, then add members or import a file.</td></tr>`}</tbody></table></div></section>`;
 }
-const previewPanel = () => `<div class="border border-amber-300 bg-amber-50 rounded-xl p-3 mb-3 text-xs"><b>Import preview</b> · ${S.preview.filter(r => !r.problem).length} ready, ${S.preview.filter(r => r.problem).length} skipped
-  <div class="max-h-40 overflow-auto mt-2">${S.preview.map(r => `<div class="${r.problem ? 'text-rose-600' : ''}">${esc(r.name)} · ${esc(r.vdo)} ${r.problem ? '— ' + r.problem : ''}</div>`).join('')}</div>
-  <div class="mt-2 flex gap-2"><button data-a="commit" class="${btn} bg-emerald-600 text-white">Import ${S.preview.filter(r => !r.problem).length} members</button><button data-a="cancelprev" class="${btn} bg-white border">Cancel</button></div></div>`;
+const previewPanel = () => { const P = S.preview, n = (a) => P.filter(r => r.action === a).length, warns = P.filter(r => r.warn && !r.problem).length;
+  return `<div class="border border-amber-300 bg-amber-50 rounded-xl p-3 mb-3 text-xs"><b>Import preview</b> · <span class="text-emerald-700">${n('new')} new</span> · <span class="text-sky-700">${n('update')} to update (blank fields filled, your entries kept)</span> · <span class="text-rose-600">${n('skip')} skipped</span>${warns ? ` · <span class="text-amber-700">${warns} with warnings</span>` : ''}
+  <div class="max-h-48 overflow-auto mt-2 space-y-0.5">${P.map(r => `<div class="${r.problem ? 'text-rose-600' : r.warn ? 'text-amber-800' : ''}"><b class="inline-block w-14">${r.action === 'new' ? 'NEW' : r.action === 'update' ? 'UPDATE' : 'SKIP'}</b>${esc(r.name || '(no name)')} · ${esc(r.vdo || 'no VDO')} ${r.problem ? '— ' + r.problem : r.warn ? '— ⚠ ' + esc(r.warn) : ''}</div>`).join('')}</div>
+  <div class="mt-2 flex gap-2"><button data-a="commit" class="${btn} bg-emerald-600 text-white">Import ${n('new') + n('update')} members</button><button data-a="cancelprev" class="${btn} bg-white border">Cancel</button></div></div>`; };
 
+const RPT_LABEL = { age: 'Age group', wealth: 'Sachchalatar Dhoron', type: 'Member type', vdo: 'VDO', component: 'Component' };
+function reportRows() { const r = S.rpt; return monthlyReport(S.att, S.members, S.acts, r.month || planMonth(), r.groupBy, { component: r.component, vdo: r.vdo }); }
+function reportSection() {
+  const r = S.rpt, { rows, total } = reportRows(), cell = 'p-2 text-right', row = (x, bold) => `<tr class="${bold ? 'bg-slate-100 font-bold border-t-2' : 'border-t'}"><td class="p-2 text-left">${esc(x.key)}</td><td class="${cell}">${x.members}</td><td class="${cell}">${x.sessions}</td><td class="${cell} text-emerald-700">${x.present}</td><td class="${cell} text-rose-600">${x.absent}</td><td class="${cell}">${x.total}</td><td class="${cell}">${x.pct}%</td></tr>`;
+  return `<details class="bg-white border border-slate-200 rounded-2xl shadow-sm" open><summary class="cursor-pointer list-none p-4 flex items-center gap-2"><span class="font-bold text-slate-800 flex-1">Monthly Attendance Report</span><span class="text-xs text-slate-400">by ${RPT_LABEL[r.groupBy].toLowerCase()}</span></summary>
+    <div class="px-4 pb-4"><div class="flex flex-wrap gap-2 mb-3"><input type="month" data-a="rpt" data-k="month" value="${r.month || planMonth()}" class="${inp} !w-auto">
+      <select data-a="rpt" data-k="groupBy" class="${inp} !w-auto">${Object.entries(RPT_LABEL).map(([k, l]) => `<option value="${k}" ${k === r.groupBy ? 'selected' : ''}>Group by: ${l}</option>`).join('')}</select>
+      <select data-a="rpt" data-k="component" class="${inp} !w-auto"><option value="">All components</option>${opts(COMPONENTS, r.component)}</select>
+      <select data-a="rpt" data-k="vdo" class="${inp} !w-auto"><option value="">All VDOs</option>${opts(S.vdos.map(v => v.name), r.vdo)}</select>
+      <button data-a="exportrpt" class="${btn} bg-slate-100 ml-auto">Export CSV</button></div>
+    <div class="overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-50"><tr><th class="p-2 text-left">${RPT_LABEL[r.groupBy]}</th>${['Members', 'Sessions', 'Present', 'Absent', 'Total records', 'Attendance %'].map(h => `<th class="p-2 text-right">${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.length ? rows.map(x => row(x)).join('') + row(total, true) : '<tr><td colspan="7" class="text-center text-slate-400 py-6">No attendance recorded for this month and filter.</td></tr>'}</tbody></table></div></div></details>`;
+}
 function render() {
   renderBanner();
   const root = $('#tab-content-workspace'); if (!root) return;
@@ -246,13 +342,16 @@ function render() {
     ${COMPONENTS.map(c => { const list = actsOf(c), res = resolveInheritance(resolveInheritance(list, 'spot'), 'schedule');
       return `<details class="bg-slate-50 border border-slate-200 rounded-2xl" data-comp="${esc(c)}" ${list.length ? 'open' : ''}><summary class="cursor-pointer list-none p-4 flex items-center gap-2"><span class="font-bold text-brand-700">${esc(c)}</span><span class="text-xs text-slate-400 flex-1">${list.length} activit${list.length === 1 ? 'y' : 'ies'}</span><button data-a="add" class="${btn} bg-brand-600 text-white">+ Add Activity</button></summary>
       <div class="px-4 pb-4 space-y-2">${list.length ? list.map((a, i) => actCard(a, res[i])).join('') : '<div class="text-xs text-slate-400 py-2">No activities yet.</div>'}</div></details>`; }).join('')}
+    ${reportSection()}
     ${vdoSection()}`;
 }
 
 // ------------------------------------------------------------------ drawer: activity / vdo / member forms
 function drawer(html) {
   let d = $('#wsDrawer'); if (!d) { document.body.insertAdjacentHTML('beforeend', `<aside id="wsDrawer" class="fixed inset-y-0 right-0 z-[75] w-full sm:w-[440px] bg-white shadow-2xl overflow-y-auto p-5 hidden print:hidden"></aside>`); d = $('#wsDrawer'); }
-  d.innerHTML = html; d.classList.remove('hidden'); return d;
+  d.innerHTML = html; d.classList.remove('hidden');
+  if (!d._q) { d._q = true; d.addEventListener('change', (e) => { if (e.target.dataset.a === 'qsel') handleQuick(e.target); }); }
+  return d;
 }
 const closeDrawer = () => $('#wsDrawer')?.classList.add('hidden');
 const head = (t) => `<div class="flex items-center justify-between mb-4"><h3 class="font-bold text-lg">${t}</h3><button data-d="close" class="text-slate-400 text-xl">✕</button></div>`;
@@ -276,7 +375,7 @@ function activityDrawer(comp, a) {
     <div data-sec="weekday" class="${mode === 'weekday' ? '' : 'hidden'} space-y-2"><select name="weekday" class="${inp}">${WEEKDAYS.map((w, i) => `<option value="${i}" ${rule?.weekday === i ? 'selected' : ''}>${w}</option>`).join('')}</select>
       <div class="flex flex-wrap gap-3 text-xs">${Object.entries(ORD).map(([k, l]) => `<label><input type="checkbox" name="ord" value="${k}" ${rule?.ordinals?.map(String).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}<span class="text-slate-400">none = every week</span></div></div>
     <div data-sec="day" class="${mode === 'day' ? '' : 'hidden'} flex gap-2"><input name="every" type="number" min="1" value="${rule?.every || 7}" class="${inp}"><select name="count" class="${inp}"><option value="calendar" ${rule?.count !== 'field' ? 'selected' : ''}>Calendar days</option><option value="field" ${rule?.count === 'field' ? 'selected' : ''}>Field days (Sun–Thu)</option></select></div>
-    <div><label class="${lab}">Assigned members</label><div class="max-h-40 overflow-auto border rounded-lg p-2 text-xs space-y-1" id="memPick">${S.members.length ? S.members.map(m => `<label class="flex gap-2"><input type="checkbox" name="mem" value="${m.id}" ${S.links.some(l => l.activity_id === a?.id && l.member_id === m.id) ? 'checked' : ''}> ${esc(m.name)} <span class="text-slate-400">${esc(m.vdo)}</span></label>`).join('') : '<span class="text-slate-400">No members yet.</span>'}</div></div>
+    <div><div class="flex items-center justify-between mb-1"><label class="${lab} !mb-0">Assigned members</label>${quickSel(S.members)}</div><div class="max-h-40 overflow-auto border rounded-lg p-2 text-xs space-y-1" id="memPick">${S.members.length ? S.members.map(m => `<label class="flex gap-2"><input type="checkbox" name="mem" value="${m.id}" ${S.links.some(l => l.activity_id === a?.id && l.member_id === m.id) ? 'checked' : ''}> ${esc(m.name)} <span class="text-slate-400">${esc(m.vdo)}</span></label>`).join('') : '<span class="text-slate-400">No members yet.</span>'}</div></div>
     <button class="${btn} bg-brand-600 text-white w-full py-2.5">${edit ? 'Save changes' : 'Create activity'}</button></form>`);
   const f = $('form', d);
   ['place', 'spot'].forEach(n => { f.elements[n + '_sel'].onchange = () => f.elements[n + '_new'].classList.toggle('hidden', f.elements[n + '_sel'].value !== '__new'); });
@@ -307,8 +406,8 @@ function vdoDrawer() {
 function memberDrawer(m) {
   const edit = !!m, v = (k) => esc(m?.[k] || ''), fld = (k, l, t = 'text', extra = '') => `<div><label class="${lab}">${l}</label><input name="${k}" type="${t}" value="${v(k)}" ${extra} class="${inp}"></div>`;
   const d = drawer(`${head(edit ? 'Edit member' : 'Add member')}<form class="space-y-3">
-    <div><label class="${lab}">VDO *</label><select name="vdo" required class="${inp}"><option value="">Choose…</option>${opts(S.vdos.map(x => x.name), m?.vdo)}</select></div>
-    ${fld('name', '1 · Member name *', 'text', 'required')}${fld('nid', '2 · Member NID number', 'text', 'inputmode="numeric" placeholder="10, 13 or 17 digits"')}
+    <div><label class="${lab}">VDO (optional)</label><select name="vdo" class="${inp}"><option value="">— none —</option>${opts(S.vdos.map(x => x.name), m?.vdo)}</select></div>
+    ${fld('name', '1 · Member name * (required)', 'text', 'required')}${fld('nid', '2 · Member NID number * (required)', 'text', 'required inputmode="numeric" placeholder="10, 13 or 17 digits"')}
     ${fld('dob', '3 · Date of birth', 'date')}${fld('phone', '4 · Mobile number', 'tel', 'placeholder="01XXXXXXXXX"')}
     <div><label class="${lab}">5 · Youth indicator (age 18 to under 35)</label><div id="youthOut" class="rounded-lg bg-slate-50 border px-3 py-2 text-sm"></div></div>
     ${fld('guardian_name', '6 · Husband / Father name')}${fld('guardian_nid', '7 · Husband / Father NID number', 'text', 'inputmode="numeric"')}${fld('guardian_phone', '8 · Husband / Father mobile', 'tel')}
@@ -316,16 +415,18 @@ function memberDrawer(m) {
     <div><label class="${lab}">11 · Sachchalatar Dhoron</label><select name="wealth_category" class="${inp}"><option value="">Select…</option>${opts(WEALTH, m?.wealth_category)}</select></div>
     <div><label class="${lab}">12 · Member type</label><select name="member_type" class="${inp}">${opts(MTYPES, m?.member_type || 'General')}</select></div>
     <button class="${btn} bg-brand-600 text-white w-full py-2.5">${edit ? 'Save changes' : 'Add member'}</button></form>`);
-  const f = $('form', d), youth = () => { const dob = f.elements.dob.value, a = calcAge(dob); $('#youthOut', d).innerHTML = a === null ? '<span class="text-slate-400">Enter date of birth</span>' : `Age ${a} · <b class="${isYouth(dob) ? 'text-emerald-600' : 'text-slate-600'}">${isYouth(dob) ? 'Youth: Yes' : 'Youth: No'}</b>`; };
+  const f = $('form', d), youth = () => { const dob = f.elements.dob.value, a = calcAge(dob); $('#youthOut', d).innerHTML = a === null ? '<span class="text-slate-400">Enter date of birth</span>' : `Age ${a} · <b class="${isYouth(dob) ? 'text-emerald-600' : 'text-slate-600'}">${isYouth(dob) ? 'Youth: Yes' : 'Youth: No'}</b> · Group: <b>${ageGroup(dob)}</b>`; };
   f.elements.dob.onchange = youth; youth();
   f.onsubmit = async (e) => {
     e.preventDefault(); const row = Object.fromEntries(new FormData(f)); Object.keys(row).forEach(k => row[k] = String(row[k]).trim() || null); row.member_type ||= 'General';
+    row.nid = row.nid ? cleanNid(row.nid) : null; row.guardian_nid = row.guardian_nid ? cleanNid(row.guardian_nid) : null; row.phone = row.phone ? cleanPhone(row.phone) : null; row.guardian_phone = row.guardian_phone ? cleanPhone(row.guardian_phone) : null;
+    if (!row.name) return toast('Member name is required', true);
+    if (!row.nid) return toast('NID number is required', true);
     if (row.dob && (row.dob > today() || calcAge(row.dob) === null)) return toast('Date of birth cannot be in the future', true);
-    if (!validNid(row.nid) || !validNid(row.guardian_nid)) return toast('NID must be 10, 13 or 17 digits', true);
-    if (!validMobile(row.phone) || !validMobile(row.guardian_phone)) return toast('Enter valid Bangladesh mobile numbers', true);
+    const warn = []; if (![10, 13, 17].includes(row.nid.length)) warn.push(`NID has ${row.nid.length} digits`); if (row.phone && !validMobile(row.phone)) warn.push('mobile looks wrong');
     const { error } = edit ? await sb.from('vdo_members').update(row).eq('id', m.id) : await sb.from('vdo_members').insert(row);
-    if (error) return toast(/duplicate/i.test(error.message) ? 'This member already exists in that VDO' : error.message, true);
-    closeDrawer(); await loadAll(); toast(edit ? 'Member updated' : 'Member added');
+    if (error) return toast(/duplicate/i.test(error.message) ? 'A member with this NID already exists' : error.message, true);
+    closeDrawer(); await loadAll(); toast((edit ? 'Member updated' : 'Member added') + (warn.length ? ' · check: ' + warn.join(', ') : ''));
   };
 }
 
@@ -333,7 +434,7 @@ function memberDrawer(m) {
 async function fileToMatrix(file) {
   const ext = file.name.split('.').pop().toLowerCase(), buf = await file.arrayBuffer();
   if (ext === 'csv') return parseCsv(new TextDecoder().decode(buf).replace(/^\uFEFF/, ''));
-  if (ext === 'xlsx') { await loadLib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); const wb = XLSX.read(buf), ws = wb.Sheets[wb.SheetNames[0]]; return XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }); }
+  if (ext === 'xlsx') { await loadLib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX'); const wb = XLSX.read(buf), ws = wb.Sheets[wb.SheetNames[0]]; return XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }); }
   if (ext === 'docx') { await loadLib('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
     const { value } = await mammoth.convertToHtml({ arrayBuffer: buf }), doc = new DOMParser().parseFromString(value, 'text/html'), t = doc.querySelector('table');
     return t ? [...t.rows].map(r => [...r.cells].map(c => c.textContent.trim())) : [...doc.body.querySelectorAll('p,li')].map(p => [p.textContent.trim()]); }
@@ -344,6 +445,13 @@ async function fileToMatrix(file) {
       [...byY.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => lines.push(its.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim()).filter(Boolean))); }
     return lines.filter(l => l.length); }
   throw new Error('Unsupported file type');
+}
+async function fileToMembers(file) {
+  const ext = file.name.split('.').pop().toLowerCase(), names = S.vdos.map(v => v.name);
+  if (ext !== 'xlsx') return membersFromSheets([{ name: '', matrix: await fileToMatrix(file) }], S.members, names);
+  await loadLib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX');
+  const wb = XLSX.read(await file.arrayBuffer());
+  return membersFromSheets(wb.SheetNames.map(n => ({ name: n, matrix: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: false }) })), S.members, names);
 }
 async function uploadDoc(actId, file) {
   const a = S.acts.find(x => x.id === actId);
@@ -371,12 +479,13 @@ async function onClick(e) {
   if (act === 'docs') { S.openDocs.has(aid) ? S.openDocs.delete(aid) : S.openDocs.add(aid); return render(); }
   if (act === 'rmdoc') { if (confirm('Remove this document?')) { await sb.from('activity_documents').delete().eq('id', did); loadAll(); } return; }
   if (act === 'dl') { const d = S.docs.find(x => x.id === did); return download(d.file_name.replace(/\.\w+$/, '') + '.csv', toCsv([['Topic', 'Module/Session', 'Duration', 'Target VDO/Audience', 'Date'], ...d.rows.map(r => [r.topic, r.module, r.duration, r.audience, r.date])])); }
+  if (act === 'exportrpt') { const { rows, total } = reportRows(); return download(`attendance_report_${S.rpt.month || planMonth()}.csv`, toCsv([[RPT_LABEL[S.rpt.groupBy], 'Members', 'Sessions', 'Present', 'Absent', 'Total records', 'Attendance %'], ...[...rows, total].map(x => [x.key, x.members, x.sessions, x.present, x.absent, x.total, x.pct + '%'])])); }
   if (act === 'newvdo') return vdoDrawer();
-  if (act === 'newmember') return S.vdos.length ? memberDrawer() : (toast('Create a VDO first', true), vdoDrawer());
+  if (act === 'newmember') return memberDrawer();
   if (act === 'editmember') return memberDrawer(S.members.find(x => x.id === t.closest('[data-mid]').dataset.mid));
   if (act === 'delmember') { await sb.from('vdo_members').delete().eq('id', t.closest('[data-mid]').dataset.mid); return loadAll(); }
-  if (act === 'export') return download('vdo_members.csv', toCsv([MEMBER_HEADERS, ...S.members.map(m => [m.vdo, m.name, m.nid, m.dob, m.phone, isYouth(m.dob) ? 'Yes' : m.dob ? 'No' : '', m.guardian_name, m.guardian_nid, m.guardian_phone, m.pra_number, m.household_number, m.wealth_category, m.member_type])]));
-  if (act === 'template') return download('vdo_members_template.csv', toCsv([MEMBER_HEADERS.filter(h => h !== 'Youth')]));
+  if (act === 'export') return download('vdo_members.csv', toCsv([MEMBER_HEADERS, ...S.members.map(m => [m.vdo, m.name, m.nid, m.dob, m.phone, isYouth(m.dob) ? 'Yes' : m.dob ? 'No' : '', m.dob ? ageGroup(m.dob) : '', m.guardian_name, m.guardian_nid, m.guardian_phone, m.pra_number, m.household_number, m.wealth_category, m.member_type])]));
+  if (act === 'template') return download('vdo_members_template.csv', toCsv([MEMBER_HEADERS.filter(h => h !== 'Youth' && h !== 'Age Group')]));
   if (act === 'exportatt') return download('attendance_all_activities.csv', toCsv([['Component', 'Activity', 'Date', 'VDO', 'Member', 'Status'], ...S.att.map(r => { const a = S.acts.find(x => x.id === r.activity_id) || {}, m = S.members.find(x => x.id === r.member_id) || {}; return [a.component, a.name, r.session_date, m.vdo, m.name, r.status]; }).sort((x, y) => String(x[0] + x[1] + x[2]).localeCompare(y[0] + y[1] + y[2]))]));
   if (act === 'att') { S.openAtt.has(aid) ? S.openAtt.delete(aid) : S.openAtt.add(aid); return render(); }
   if (act === 'attpick') { S.attDate[aid] = t.dataset.v; return render(); }
@@ -389,18 +498,25 @@ async function onClick(e) {
   }
   if (act === 'cancelprev') { S.preview = null; return render(); }
   if (act === 'commit') {
-    const ok = S.preview.filter(r => !r.problem), vd = [...new Set(ok.map(r => r.vdo))].filter(n => !S.vdos.some(v => v.name.toLowerCase() === n.toLowerCase()));
-    if (vd.length) await sb.from('vdos').insert(vd.map(name => ({ name })));
-    const { error } = await sb.from('vdo_members').insert(ok.map(({ problem, ...r }) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === '' ? null : v]))));
-    S.preview = null; if (error) toast(error.message, true); else toast(`${ok.length} members imported`); return loadAll();
+    const ok = S.preview.filter(r => !r.problem), have = new Set(S.vdos.map(v => v.name.toLowerCase())), newVdos = [...new Set(ok.map(r => r.vdo).filter(Boolean))].filter(n => !have.has(n.toLowerCase()));
+    if (newVdos.length) await sb.from('vdos').insert(newVdos.map(name => ({ name })));
+    const nz = (v) => v === '' || v === undefined ? null : v;
+    const rows = ok.map(r => { const ex = r.existingId && S.members.find(m => m.id === r.existingId), pick = (k) => (ex && ex[k] != null && ex[k] !== '') ? ex[k] : nz(r[k]);
+      return { user_id: uid, vdo: pick('vdo'), name: pick('name'), nid: r.nid, dob: pick('dob'), phone: pick('phone'), guardian_name: pick('guardian_name'), guardian_nid: pick('guardian_nid'), guardian_phone: pick('guardian_phone'),
+        pra_number: pick('pra_number'), household_number: pick('household_number'), wealth_category: pick('wealth_category'), member_type: (ex && ex.member_type && ex.member_type !== 'General') ? ex.member_type : (r.member_type || 'General') }; });
+    let err = null; for (let i = 0; i < rows.length && !err; i += 100) err = (await sb.from('vdo_members').upsert(rows.slice(i, i + 100), { onConflict: 'user_id,nid' })).error;
+    const added = ok.filter(r => r.action === 'new').length, upd = ok.filter(r => r.action === 'update').length; S.preview = null;
+    if (err) toast(err.message, true); else toast(`${added} members added, ${upd} updated`); return loadAll();
   }
 }
 async function onChange(e) {
   const t = e.target;
+  if (t.dataset.a === 'qsel') return handleQuick(t);
+  if (t.dataset.a === 'rpt') { S.rpt[t.dataset.k] = t.value; return render(); }
   if (t.dataset.a === 'filter') { S[t.dataset.k] = t.value; return render(); }
   if (t.dataset.a === 'attdate') { S.attDate[t.closest('[data-aid]').dataset.aid] = t.value; return render(); }
   if (t.dataset.a === 'upload') { const f = t.files[0]; t.value = ''; if (f) uploadDoc(t.closest('[data-aid]').dataset.aid, f); return; }
-  if (t.dataset.a === 'import') { const f = t.files[0]; t.value = ''; if (!f) return; try { S.preview = normalizeMembers(await fileToMatrix(f), S.members); if (!S.preview.length) { S.preview = null; return toast('No member rows found. Use the template: VDO, Name, Member ID, Phone, Village.', true); } render(); } catch (err) { toast(err.message, true); } return; }
+  if (t.dataset.a === 'import') { const f = t.files[0]; t.value = ''; if (!f) return; try { S.preview = await fileToMembers(f); if (!S.preview.length) { S.preview = null; return toast('No member rows found. Use the template, or a BRAC VDO register sheet.', true); } render(); } catch (err) { toast(err.message, true); } return; }
   if (t.dataset.cell) {
     const [i, k] = t.dataset.cell.split(':'), d = S.docs.find(x => x.id === t.closest('[data-did]').dataset.did); d.rows[i][k] = t.value;
     const { error } = await sb.from('activity_documents').update({ rows: d.rows }).eq('id', d.id); if (error) toast(error.message, true);
@@ -422,4 +538,4 @@ function start() {
   $('#tab-content-calendar')?.insertAdjacentHTML('afterbegin', '<div id="wsBanner" class="print:hidden mb-2"></div>'); renderBanner();
   window.lucide?.createIcons(); loadProfile(); loadAll();
 }
-if (typeof window !== 'undefined') { window.bracWorkspace = { parseCsv, normalizeTable, normalizeMembers, describeRule, timelineDates, calcAge, isYouth, parseDob, attendanceStats }; if (window.bracReady) start(); else window.addEventListener('brac:ready', start, { once: true }); }
+if (typeof window !== 'undefined') { window.bracWorkspace = { membersFromSheets, parseRegisterSheet, matchVdo, ageGroup, monthlyReport, parseCsv, normalizeTable, normalizeMembers, describeRule, timelineDates, calcAge, isYouth, parseDob, attendanceStats }; if (window.bracReady) start(); else window.addEventListener('brac:ready', start, { once: true }); }
